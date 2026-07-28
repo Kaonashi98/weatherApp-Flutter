@@ -50,3 +50,5 @@ app.*.map.json
 
 # Generated Play Store artifacts
 /play_store/release/*.aab
+# Local private backups and publication working files
+/important_files/
