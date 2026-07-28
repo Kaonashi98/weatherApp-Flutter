@@ -72,6 +72,7 @@ void main() {
         geocodingUrl: '$baseUrl/geocoding',
         forecastUrl: '$baseUrl/forecast',
         astronomyUrl: '$baseUrl/astronomy',
+        now: () => DateTime.utc(2026, 7, 28, 10),
       );
       addTearDown(service.dispose);
 
