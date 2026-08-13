@@ -7,7 +7,7 @@
 - Tipo: App
 - Gratuita o a pagamento: Gratuita
 - Application ID del bundle: `com.kaonashi98.weatherapp`
-- Versione iniziale: `1.0.0` (`versionCode 1`)
+- Prima versione pubblica: `1.0.0` (`versionCode 3`, successivo alle build del test chiuso)
 
 ## 2. Presenza nello Store
 
@@ -22,9 +22,11 @@ Copia nome, descrizione breve e descrizione completa da `listing-it.md`.
 Carica:
 
 - `assets/play-icon-512x512.png`
-- `assets/feature-graphic-1024x500.png`
-- `assets/screenshots/phone-01-search.png`
-- `assets/screenshots/phone-02-weather.png`
+- `assets/feature-graphic-1024x500-24bit.png`
+- `assets/screenshots/phone-01-search-1080x1920.png`
+- `assets/screenshots/phone-02-roma-weather-1080x1920.png`
+- `assets/screenshots/phone-03-astronomy-1080x1920.png`
+- `assets/screenshots/phone-04-london-weather-1080x1920.png`
 
 ## 3. Contenuti dell'app
 
@@ -50,7 +52,7 @@ Comportamento dell'app:
 - coordinate della località scelta inviate a Open-Meteo e MET Norway;
 - IP e dati tecnici ricevuti dai due fornitori per erogare il servizio;
 - dati trasmessi tramite HTTPS;
-- nessuna cronologia conservata dall'app;
+- cronologia delle località conservata soltanto sul dispositivo e cancellabile dall'app;
 - icone meteo originali incorporate localmente, senza richieste a servizi esterni;
 
 Non selezionare automaticamente “nessun dato raccolto”. Valutare in modo conservativo le categorie “Località approssimativa”, “Attività nell'app / altre azioni” e “Identificatori del dispositivo o altri identificatori”, specificando finalità “Funzionalità dell'app”, dati necessari e trattamento da parte di fornitori di servizio. Le risposte finali devono restare coerenti con la privacy policy.
@@ -58,9 +60,9 @@ Non selezionare automaticamente “nessun dato raccolto”. Valutare in modo con
 ## 5. Play App Signing e release
 
 - Accettare Play App Signing con la chiave generata da Google (opzione predefinita consigliata).
-- Caricare `release/weatherapp-1.0.0+1-release.aab`.
-- Incollare il contenuto di `release/release-notes-it.txt` nelle note di rilascio italiane.
-- Dopo il caricamento, confrontare il certificato upload con `release/release-info.txt`.
+- Caricare `release/weatherapp-1.0.0+3-release.aab`.
+- Incollare il contenuto di `release/release-notes-1.0.0-it.txt` nelle note di rilascio italiane.
+- Dopo il caricamento, confrontare il certificato upload e l'hash con `release/release-info-1.0.0.txt`.
 
 ## 6. Test
 

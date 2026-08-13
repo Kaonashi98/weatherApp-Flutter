@@ -1,12 +1,25 @@
-import 'dart:ui' show Size;
+import 'dart:ui' show Offset, Size;
 
-import 'package:flutter/material.dart' show TextField;
+import 'package:flutter/material.dart'
+    show
+        Color,
+        EditableText,
+        EditableTextState,
+        Text,
+        TextButton,
+        TextField,
+        ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weather_app_flutter/main.dart';
+import 'package:weather_app_flutter/models/weather_models.dart';
+import 'package:weather_app_flutter/services/recent_cities_store.dart';
+import 'package:weather_app_flutter/services/weather_service.dart';
 
 void main() {
   testWidgets('mostra la schermata meteo iniziale', (tester) async {
-    await tester.pumpWidget(const WeatherApp());
+    await tester.pumpWidget(
+      WeatherApp(recentCitiesRepository: _MemoryRecentCitiesRepository()),
+    );
 
     expect(
       find.text('Controlla il meteo attuale della tua citt\u00e0'),
@@ -21,13 +34,159 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const WeatherApp());
+    await tester.pumpWidget(
+      WeatherApp(recentCitiesRepository: _MemoryRecentCitiesRepository()),
+    );
 
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('mostra i suggerimenti senza overflow con la tastiera aperta', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewPadding);
+    addTearDown(tester.view.resetPadding);
+    addTearDown(tester.view.resetViewInsets);
+
+    await tester.pumpWidget(
+      WeatherApp(
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+        weatherService: _SuggestionWeatherService(),
+      ),
+    );
+
+    final cityInput = find.byType(TextField);
+    await tester.tap(cityInput);
+    await tester.pump();
+    expect(tester.widget<TextField>(cityInput).focusNode?.hasFocus, isTrue);
+    final editableStateBeforeKeyboard = tester.state<EditableTextState>(
+      find.byType(EditableText),
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    tester.view.padding = const FakeViewPadding(top: 24);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 700));
+    expect(tester.widget<TextField>(cityInput).focusNode?.hasFocus, isTrue);
+    expect(
+      identical(
+        editableStateBeforeKeyboard,
+        tester.state<EditableTextState>(find.byType(EditableText)),
+      ),
+      isTrue,
+    );
+
+    await tester.enterText(cityInput, 'Bisceglie');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+
+    expect(
+      find.text('Controlla il meteo attuale della tua citt\u00e0'),
+      findsNothing,
+    );
+    expect(find.text('Bisceglie'), findsNWidgets(2));
+    expect(find.text('Puglia, Italia'), findsWidgets);
+    final suggestionName = find.text('Trani');
+    final suggestionMeta = find.text('Puglia, Italia').last;
+    expect(
+      tester.getSize(suggestionMeta).width,
+      greaterThan(tester.getSize(suggestionName).width),
+    );
+    expect(find.text('Trani'), findsOneWidget);
+    expect(find.text('Barletta'), findsOneWidget);
+    expect(find.text('Andria'), findsOneWidget);
+    expect(find.text('Bari'), findsOneWidget);
+    expect(find.byKey(const ValueKey('suggestions-list')), findsOneWidget);
+    await tester.drag(
+      find.byKey(const ValueKey('suggestions-list')),
+      const Offset(0, -120),
+    );
+    await tester.pump();
+    expect(find.byKey(const ValueKey('suggestions')), findsOneWidget);
+    expect(tester.widget<TextField>(cityInput).focusNode?.hasFocus, isTrue);
+    final keyboardTop =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio -
+        tester.view.viewInsets.bottom;
+    final suggestionsRect = tester.getRect(
+      find.byKey(const ValueKey('suggestions')),
+    );
+    expect(suggestionsRect.bottom, lessThanOrEqualTo(keyboardTop));
+    expect(suggestionsRect.height, greaterThan(100));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('permette di cancellare il testo e chiudere la tastiera', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+
+    await tester.pumpWidget(
+      WeatherApp(recentCitiesRepository: _MemoryRecentCitiesRepository()),
+    );
+
+    final cityInput = find.byType(TextField);
+    await tester.tap(cityInput);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pump();
+
+    expect(find.text('Chiudi'), findsOneWidget);
+    final closeKeyboardButton = tester.widget<TextButton>(
+      find.ancestor(of: find.text('Chiudi'), matching: find.byType(TextButton)),
+    );
+    expect(
+      closeKeyboardButton.style?.foregroundColor?.resolve({}),
+      const Color(0xFFB42318),
+    );
+    await tester.enterText(cityInput, 'Bisceglie');
+    await tester.pump();
+    expect(find.byTooltip('Cancella testo'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Cancella testo'));
+    await tester.pump();
+    expect(tester.widget<TextField>(cityInput).controller?.text, isEmpty);
+    expect(tester.widget<TextField>(cityInput).focusNode?.hasFocus, isTrue);
+
+    await tester.enterText(cityInput, 'Roma');
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pump();
+    expect(tester.widget<TextField>(cityInput).focusNode?.hasFocus, isFalse);
+    expect(tester.widget<TextField>(cityInput).controller?.text, 'Roma');
+
+    await tester.tap(cityInput);
+    await tester.pump();
+    expect(tester.widget<TextField>(cityInput).focusNode?.hasFocus, isTrue);
+
+    await tester.enterText(cityInput, 'Milano');
+    await tester.pump();
+    await tester.tap(find.text('Chiudi'));
+    await tester.pump();
+
+    expect(tester.widget<TextField>(cityInput).focusNode?.hasFocus, isFalse);
+    expect(tester.widget<TextField>(cityInput).controller?.text, 'Milano');
+
+    tester.view.viewInsets = FakeViewPadding.zero;
+    await tester.pump();
+    expect(
+      find.text('Controlla il meteo attuale della tua citt\u00e0'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('valida una ricerca vuota o troppo corta', (tester) async {
-    await tester.pumpWidget(const WeatherApp());
+    await tester.pumpWidget(
+      WeatherApp(recentCitiesRepository: _MemoryRecentCitiesRepository()),
+    );
 
     await tester.tap(find.text('Cerca'));
     await tester.pump();
@@ -47,10 +206,16 @@ void main() {
   });
 
   testWidgets('rende accessibili privacy, fonti e licenze', (tester) async {
-    await tester.pumpWidget(const WeatherApp());
+    await tester.pumpWidget(
+      WeatherApp(recentCitiesRepository: _MemoryRecentCitiesRepository()),
+    );
 
     await tester.ensureVisible(find.text('Privacy e fonti'));
     await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.text('Privacy e fonti')).style?.fontSize,
+      12,
+    );
     await tester.tap(find.text('Privacy e fonti'));
     await tester.pumpAndSettle();
 
@@ -58,4 +223,133 @@ void main() {
     expect(find.text('Dati trattati'), findsOneWidget);
     expect(find.text('Fonti e licenze'), findsOneWidget);
   });
+
+  testWidgets('mostra e cancella le città recenti salvate sul dispositivo', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final repository = _MemoryRecentCitiesRepository([
+      "Mila, Al Quraishiyah, governatorato di al-Bayda', Yemen",
+      "Bogo, regione dell'Estremo Nord, Camerun",
+      'Bisceglie, Puglia, Italia',
+      'Bisceglie, Campania, Italia',
+    ]);
+
+    await tester.pumpWidget(WeatherApp(recentCitiesRepository: repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('RECENTI', skipOffstage: false), findsOneWidget);
+    expect(find.byKey(const ValueKey('recent-cities-strip')), findsOneWidget);
+    expect(find.text('CITTÀ SUGGERITE', skipOffstage: false), findsOneWidget);
+    expect(find.text('Roma', skipOffstage: false), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('Roma')).dy, lessThan(915));
+    final suggestedCitiesScroll = find.byKey(
+      const ValueKey('suggested-cities-scroll'),
+    );
+    expect(tester.getSize(suggestedCitiesScroll).height, greaterThan(250));
+    await tester.drag(suggestedCitiesScroll, const Offset(0, -700));
+    await tester.pumpAndSettle();
+    expect(find.text('Singapore', skipOffstage: false), findsOneWidget);
+    expect(tester.getBottomLeft(find.text('Singapore')).dy, lessThan(915));
+    expect(tester.takeException(), isNull);
+
+    final clearButton = find.text('Cancella', skipOffstage: false);
+    await tester.ensureVisible(clearButton);
+    final clearRecentCitiesButton = tester.widget<TextButton>(
+      find.ancestor(of: clearButton, matching: find.byType(TextButton)),
+    );
+    expect(
+      clearRecentCitiesButton.style?.foregroundColor?.resolve({}),
+      const Color(0xFFB42318),
+    );
+    await tester.tap(clearButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('RECENTI', skipOffstage: false), findsNothing);
+    expect(repository.cities, isEmpty);
+  });
+}
+
+class _MemoryRecentCitiesRepository implements RecentCitiesRepository {
+  _MemoryRecentCitiesRepository([List<String>? initial])
+    : cities = List.of(initial ?? []);
+
+  List<String> cities;
+
+  @override
+  Future<void> clear() async => cities = [];
+
+  @override
+  Future<List<String>> load() async => List.of(cities);
+
+  @override
+  Future<List<String>> remember(String city) async {
+    cities = [city, ...cities.where((value) => value != city)];
+    return List.of(cities);
+  }
+}
+
+class _SuggestionWeatherService extends WeatherService {
+  @override
+  Future<List<CitySuggestion>> searchCities(String query) async => const [
+    CitySuggestion(
+      id: '41.24,16.5',
+      name: 'Bisceglie',
+      country: 'Italia',
+      admin1: 'Puglia',
+      admin2: 'Barletta - Andria - Trani',
+      countryCode: 'IT',
+      latitude: 41.24,
+      longitude: 16.5,
+      label: 'Bisceglie, Puglia, Italia',
+    ),
+    CitySuggestion(
+      id: '41.32,16.42',
+      name: 'Trani',
+      country: 'Italia',
+      admin1: 'Puglia',
+      admin2: 'Barletta - Andria - Trani',
+      countryCode: 'IT',
+      latitude: 41.32,
+      longitude: 16.42,
+      label: 'Trani, Puglia, Italia',
+    ),
+    CitySuggestion(
+      id: '41.32,16.28',
+      name: 'Barletta',
+      country: 'Italia',
+      admin1: 'Puglia',
+      admin2: 'Barletta - Andria - Trani',
+      countryCode: 'IT',
+      latitude: 41.32,
+      longitude: 16.28,
+      label: 'Barletta, Puglia, Italia',
+    ),
+    CitySuggestion(
+      id: '41.23,16.29',
+      name: 'Andria',
+      country: 'Italia',
+      admin1: 'Puglia',
+      admin2: 'Barletta - Andria - Trani',
+      countryCode: 'IT',
+      latitude: 41.23,
+      longitude: 16.29,
+      label: 'Andria, Puglia, Italia',
+    ),
+    CitySuggestion(
+      id: '41.12,16.87',
+      name: 'Bari',
+      country: 'Italia',
+      admin1: 'Puglia',
+      admin2: 'Bari',
+      countryCode: 'IT',
+      latitude: 41.12,
+      longitude: 16.87,
+      label: 'Bari, BA, Puglia, Italia',
+    ),
+  ];
 }

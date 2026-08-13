@@ -22,7 +22,7 @@ Quando l'utente cerca una località:
 - le icone e le immagini atmosferiche sono risorse locali dell'app e non generano richieste verso fornitori esterni;
 - Open-Meteo e MET Norway ricevono necessariamente l'indirizzo IP e le informazioni tecniche della connessione.
 
-Questi dati sono trattati esclusivamente per fornire la funzione meteo richiesta dall'utente. WeatherApp non conserva in modo permanente sul dispositivo le località cercate e non gestisce un proprio database di utenti. L'app non accede alla posizione GPS del dispositivo.
+Questi dati sono trattati esclusivamente per fornire la funzione meteo richiesta dall'utente. Le località cercate vengono conservate soltanto sul dispositivo per mostrare l'elenco Recenti e possono essere cancellate dall'app in qualsiasi momento. WeatherApp non gestisce un proprio database di utenti e non accede alla posizione GPS del dispositivo.
 
 ## Fornitori esterni
 
@@ -46,7 +46,7 @@ Tutte le comunicazioni effettuate dall'app utilizzano HTTPS. Nessun sistema può
 
 ## Diritti dell'utente
 
-Per richieste relative ai dati o alla presente informativa è possibile contattare **nicolazingaro.dev@gmail.com**. Poiché WeatherApp non crea account e non conserva un archivio proprio delle ricerche, potrebbe non essere possibile associare una richiesta a una singola persona. Per i dati conservati dai fornitori si applicano anche le rispettive procedure privacy.
+Per richieste relative ai dati o alla presente informativa è possibile contattare **nicolazingaro.dev@gmail.com**. Poiché WeatherApp non crea account e non conserva sui propri server un archivio delle ricerche, potrebbe non essere possibile associare una richiesta a una singola persona. Per i dati conservati dai fornitori si applicano anche le rispettive procedure privacy.
 
 ## Minori
 

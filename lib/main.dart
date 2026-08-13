@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 
 import 'screens/weather_screen.dart';
+import 'services/recent_cities_store.dart';
+import 'services/weather_service.dart';
 
 void main() {
   runApp(const WeatherApp());
 }
 
 class WeatherApp extends StatelessWidget {
-  const WeatherApp({super.key});
+  const WeatherApp({
+    super.key,
+    this.recentCitiesRepository,
+    this.weatherService,
+  });
+
+  final RecentCitiesRepository? recentCitiesRepository;
+  final WeatherService? weatherService;
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +31,10 @@ class WeatherApp extends StatelessWidget {
         ),
         fontFamily: 'Roboto',
       ),
-      home: const WeatherScreen(),
+      home: WeatherScreen(
+        recentCitiesRepository: recentCitiesRepository,
+        weatherService: weatherService,
+      ),
     );
   }
 }

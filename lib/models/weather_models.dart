@@ -24,12 +24,16 @@ class CitySuggestion {
     required this.longitude,
     required this.label,
     this.admin1,
+    this.admin2,
+    this.countryCode,
   });
 
   final String id;
   final String name;
   final String country;
   final String? admin1;
+  final String? admin2;
+  final String? countryCode;
   final double latitude;
   final double longitude;
   final String label;
@@ -39,6 +43,7 @@ class WeatherViewModel {
   const WeatherViewModel({
     required this.city,
     required this.country,
+    required this.locationLabel,
     required this.temperature,
     required this.windSpeed,
     required this.humidity,
@@ -63,6 +68,7 @@ class WeatherViewModel {
 
   final String city;
   final String country;
+  final String locationLabel;
   final int temperature;
   final int windSpeed;
   final int humidity;
@@ -93,6 +99,7 @@ class WeatherViewModel {
     return WeatherViewModel(
       city: city,
       country: country,
+      locationLabel: locationLabel,
       temperature: temperature,
       windSpeed: windSpeed,
       humidity: humidity,

@@ -4,20 +4,31 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../models/weather_models.dart';
+import '../services/recent_cities_store.dart';
 import '../services/weather_service.dart';
 import '../widgets/weather_scene.dart';
 
 class WeatherScreen extends StatefulWidget {
-  const WeatherScreen({super.key});
+  const WeatherScreen({
+    super.key,
+    this.recentCitiesRepository,
+    this.weatherService,
+  });
+
+  final RecentCitiesRepository? recentCitiesRepository;
+  final WeatherService? weatherService;
 
   @override
   State<WeatherScreen> createState() => _WeatherScreenState();
 }
 
 class _WeatherScreenState extends State<WeatherScreen> {
-  final WeatherService _weatherService = WeatherService();
+  static const _destructiveActionColor = Color(0xFFB42318);
+
+  late final WeatherService _weatherService;
   final TextEditingController _cityController = TextEditingController();
   final FocusNode _cityFocusNode = FocusNode();
+  late final RecentCitiesRepository _recentCitiesRepository;
 
   final List<String> _quickCities = const [
     'Roma',
@@ -54,6 +65,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
   ];
 
   WeatherViewModel? _weather;
+  List<String> _recentCities = [];
   List<CitySuggestion> _suggestions = [];
   CitySuggestion? _selectedSuggestion;
   Timer? _suggestionTimer;
@@ -64,6 +76,15 @@ class _WeatherScreenState extends State<WeatherScreen> {
   bool _isWeatherPanelOpen = false;
   String _errorMessage = '';
   int _weatherRequestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _recentCitiesRepository =
+        widget.recentCitiesRepository ?? RecentCitiesStore();
+    _weatherService = widget.weatherService ?? WeatherService();
+    unawaited(_loadRecentCities());
+  }
 
   @override
   void dispose() {
@@ -90,6 +111,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
       return;
     }
 
+    _cityFocusNode.unfocus();
     _suggestionTimer?.cancel();
     final requestId = ++_weatherRequestId;
     setState(() {
@@ -113,6 +135,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
         _isLoading = false;
         _isWeatherPanelOpen = true;
       });
+      unawaited(_rememberCity(data));
       _startClock();
     } catch (error) {
       if (!mounted || requestId != _weatherRequestId) return;
@@ -157,6 +180,32 @@ class _WeatherScreenState extends State<WeatherScreen> {
       _isWeatherPanelOpen = false;
     });
     _queueSuggestions(value);
+  }
+
+  void _dismissKeyboard() {
+    _suggestionTimer?.cancel();
+    _cityFocusNode.unfocus();
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (!_showSuggestions && !_isSuggesting) return;
+    setState(() {
+      _showSuggestions = false;
+      _isSuggesting = false;
+    });
+  }
+
+  void _clearCityInput() {
+    _weatherRequestId++;
+    _suggestionTimer?.cancel();
+    _cityController.clear();
+    setState(() {
+      _selectedSuggestion = null;
+      _suggestions = [];
+      _showSuggestions = false;
+      _isSuggesting = false;
+      _errorMessage = '';
+      _weather = null;
+      _isWeatherPanelOpen = false;
+    });
   }
 
   void _queueSuggestions(String value) {
@@ -232,6 +281,37 @@ class _WeatherScreenState extends State<WeatherScreen> {
     _getWeather();
   }
 
+  Future<void> _loadRecentCities() async {
+    try {
+      final cities = await _recentCitiesRepository.load();
+      if (!mounted) return;
+      setState(() => _recentCities = cities);
+    } catch (_) {
+      // La cronologia è una comodità: un errore locale non blocca il meteo.
+    }
+  }
+
+  Future<void> _rememberCity(WeatherViewModel weather) async {
+    final label = weather.locationLabel.trim();
+    if (label.isEmpty) return;
+
+    try {
+      final updated = await _recentCitiesRepository.remember(label);
+      if (mounted) setState(() => _recentCities = updated);
+    } catch (_) {
+      // Mantiene utilizzabile l'app anche se il dispositivo rifiuta il salvataggio.
+    }
+  }
+
+  Future<void> _clearRecentCities() async {
+    setState(() => _recentCities = []);
+    try {
+      await _recentCitiesRepository.clear();
+    } catch (_) {
+      // La ricerca meteo continua a funzionare anche senza memoria locale.
+    }
+  }
+
   void _showSearchPanel() {
     _resetSearchPanel();
   }
@@ -300,7 +380,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
                 const _LegalSection(
                   title: 'Dati trattati',
                   body:
-                      'WeatherApp non richiede account e non usa sistemi di tracciamento. Il nome della località viene inviato a Open-Meteo; coordinate e dati tecnici vengono trasmessi a Open-Meteo e MET Norway. Icone e immagini atmosferiche sono risorse locali e non generano richieste verso altri fornitori. L’app non salva permanentemente le ricerche.',
+                      'WeatherApp non richiede account e non usa sistemi di tracciamento. Il nome della località viene inviato a Open-Meteo; coordinate e dati tecnici vengono trasmessi a Open-Meteo e MET Norway. Icone e immagini atmosferiche sono risorse locali e non generano richieste verso altri fornitori. Le città cercate vengono memorizzate soltanto sul dispositivo per creare l’elenco Recenti e possono essere cancellate dall’app in qualsiasi momento.',
                 ),
                 const _LegalSection(
                   title: 'Fonti e licenze',
@@ -354,7 +434,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
                 final isTablet =
                     viewport.maxWidth > 620 && viewport.maxWidth <= 1040;
                 final isMobile = !isDesktop && !isTablet;
+                final keyboardVisible =
+                    MediaQuery.viewInsetsOf(context).bottom > 0;
                 final isMobileOverlay = isMobile && _isWeatherPanelOpen;
+                final showMobileChrome =
+                    !isMobileOverlay && !(isMobile && keyboardVisible);
                 final shellWidth = isDesktop ? 1240.0 : 780.0;
                 final availableWidth = math.max(1.0, viewport.maxWidth - 20);
                 final shellHeight = isDesktop
@@ -365,7 +449,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
                 return SingleChildScrollView(
                   keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.onDrag,
+                      ScrollViewKeyboardDismissBehavior.manual,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(minHeight: viewport.maxHeight),
                     child: Center(
@@ -391,8 +475,9 @@ class _WeatherScreenState extends State<WeatherScreen> {
                               ? MainAxisSize.min
                               : MainAxisSize.max,
                           children: [
-                            if (!isMobileOverlay) ...[
-                              SizedBox(
+                            Offstage(
+                              offstage: !showMobileChrome,
+                              child: SizedBox(
                                 height: isDesktop ? 108 : 66,
                                 child: Center(
                                   child: Image.asset(
@@ -402,8 +487,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
                                   ),
                                 ),
                               ),
-                              SizedBox(height: isDesktop ? 18 : 10),
-                            ],
+                            ),
+                            SizedBox(
+                              height: showMobileChrome
+                                  ? (isDesktop ? 18 : 10)
+                                  : 0,
+                            ),
                             ExpandedOrIntrinsic(
                               expanded: shellHeight != null,
                               child: isDesktop
@@ -427,17 +516,33 @@ class _WeatherScreenState extends State<WeatherScreen> {
                                     )
                                   : _mobileOrTabletContent(isTablet: isTablet),
                             ),
-                            if (!isMobileOverlay) ...[
-                              const SizedBox(height: 4),
-                              TextButton.icon(
-                                onPressed: _showLegalInformation,
-                                icon: const Icon(
-                                  Icons.privacy_tip_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text('Privacy e fonti'),
+                            Offstage(
+                              offstage: !showMobileChrome,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const SizedBox(height: 4),
+                                  TextButton.icon(
+                                    onPressed: _showLegalInformation,
+                                    icon: const Icon(
+                                      Icons.privacy_tip_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text(
+                                      'Privacy e fonti',
+                                      style: TextStyle(fontSize: 12),
+                                    ),
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 2,
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
                           ],
                         ),
                       ),
@@ -483,137 +588,267 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
   Widget _searchPanel() {
     final isMobile = MediaQuery.sizeOf(context).width <= 620;
+    final keyboardVisible =
+        isMobile && MediaQuery.viewInsetsOf(context).bottom > 0;
 
     return _Panel(
       compact: isMobile,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const _Kicker('Ricerca'),
-          const SizedBox(height: 8),
-          Text(
-            'Controlla il meteo attuale della tua citt\u00e0',
-            style: TextStyle(
-              fontSize: isMobile ? 28 : 34,
-              height: .98,
-              fontWeight: FontWeight.w900,
-              color: const Color(0xFF101828),
-            ),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Temperatura, vento, umidit\u00e0 e condizioni attuali in pochi secondi.',
-            style: TextStyle(
-              fontSize: 16,
-              height: 1.46,
-              color: Color(0xFF667085),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 14),
-          _searchBox(),
-          if (_errorMessage.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _Notice(message: _errorMessage),
-          ],
-          const SizedBox(height: 16),
-          FlexibleOrIntrinsic(
-            child: SingleChildScrollView(
-              child: Wrap(
-                spacing: _errorMessage.isNotEmpty ? 6 : 7,
-                runSpacing: _errorMessage.isNotEmpty ? 6 : 7,
-                children: _quickCities.map((city) {
-                  final selected =
-                      _normalize(_cityController.text.split(',').first) ==
-                      _normalize(city);
-                  return ChoiceChip(
-                    label: Text(city),
-                    selected: selected,
-                    onSelected: (_) => _quickSearch(city),
-                    labelStyle: TextStyle(
-                      fontSize: 12,
+      child: LayoutBuilder(
+        builder: (context, panelConstraints) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Offstage(
+              offstage: keyboardVisible,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const _Kicker('Ricerca'),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Controlla il meteo attuale della tua citt\u00e0',
+                    style: TextStyle(
+                      fontSize: isMobile ? 28 : 34,
+                      height: .98,
                       fontWeight: FontWeight.w900,
-                      color: selected
-                          ? const Color(0xFF0F172A)
-                          : const Color(0xFF1D4ED8),
+                      color: const Color(0xFF101828),
                     ),
-                    selectedColor: const Color(0xFFDBEAFE),
-                    backgroundColor: const Color(0xFFE0ECFF),
-                    side: selected
-                        ? const BorderSide(color: Color(0xFF0F172A), width: 2)
-                        : BorderSide.none,
-                    shape: const StadiumBorder(),
-                    visualDensity: VisualDensity.compact,
-                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  );
-                }).toList(),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Temperatura, vento, umidit\u00e0 e condizioni attuali in pochi secondi.',
+                    style: TextStyle(
+                      fontSize: 16,
+                      height: 1.46,
+                      color: Color(0xFF667085),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
             ),
-          ),
-        ],
+            SizedBox(height: keyboardVisible ? 0 : 14),
+            SizedBox(
+              height: keyboardVisible ? panelConstraints.maxHeight : null,
+              child: _searchBox(),
+            ),
+            if (_errorMessage.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _Notice(message: _errorMessage),
+            ],
+            if (!keyboardVisible) ...[
+              const SizedBox(height: 16),
+              FlexibleOrIntrinsic(
+                child: SingleChildScrollView(
+                  key: const ValueKey('suggested-cities-scroll'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_recentCities.isNotEmpty) ...[
+                        Row(
+                          children: [
+                            const Expanded(child: _Kicker('Recenti')),
+                            TextButton.icon(
+                              onPressed: _clearRecentCities,
+                              icon: const Icon(Icons.delete_outline, size: 16),
+                              label: const Text('Cancella'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: _destructiveActionColor,
+                                visualDensity: VisualDensity.compact,
+                                textStyle: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 7),
+                        _recentCityChips(),
+                        const SizedBox(height: 16),
+                      ],
+                      const _Kicker('Città suggerite'),
+                      const SizedBox(height: 7),
+                      _cityChips(_quickCities),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
+  Widget _recentCityChips() {
+    return SizedBox(
+      key: const ValueKey('recent-cities-strip'),
+      height: 36,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: _recentCities.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 7),
+        itemBuilder: (context, index) {
+          final city = _recentCities[index];
+          return ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 280),
+            child: _cityChip(city, ellipsis: true),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _cityChips(List<String> cities) {
+    return Wrap(
+      spacing: _errorMessage.isNotEmpty ? 6 : 7,
+      runSpacing: _errorMessage.isNotEmpty ? 6 : 7,
+      children: cities.map(_cityChip).toList(),
+    );
+  }
+
+  Widget _cityChip(String city, {bool ellipsis = false}) {
+    final selected =
+        _normalize(_cityController.text) == _normalize(city) ||
+        _normalize(_cityController.text.split(',').first) == _normalize(city);
+    return ChoiceChip(
+      label: Text(
+        city,
+        maxLines: 1,
+        overflow: ellipsis ? TextOverflow.ellipsis : TextOverflow.clip,
+      ),
+      selected: selected,
+      onSelected: (_) => _quickSearch(city),
+      labelStyle: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w900,
+        color: selected ? const Color(0xFF0F172A) : const Color(0xFF1D4ED8),
+      ),
+      selectedColor: const Color(0xFFDBEAFE),
+      backgroundColor: const Color(0xFFE0ECFF),
+      side: selected
+          ? const BorderSide(color: Color(0xFF0F172A), width: 2)
+          : BorderSide.none,
+      shape: const StadiumBorder(),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+  }
+
   Widget _searchBox() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const _Kicker('Citt\u00e0'),
-        const SizedBox(height: 7),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final compact = constraints.maxWidth < 430;
-            final controlHeight = compact ? 46.0 : 50.0;
-            final input = _cityInput(height: controlHeight);
-            final button = SizedBox(
-              height: controlHeight,
-              width: compact ? double.infinity : 116,
-              child: FilledButton(
-                onPressed: _isLoading ? null : _getWeather,
-                style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  disabledBackgroundColor: const Color(0xFF7BA2F3),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final controls = _searchControls(keyboardVisible: keyboardVisible);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final controlsHeight = keyboardVisible && constraints.hasBoundedHeight
+            ? (constraints.maxHeight - 43).clamp(0.0, double.infinity)
+            : null;
+
+        return Column(
+          key: const ValueKey('search-box'),
+          mainAxisSize: keyboardVisible ? MainAxisSize.max : MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              height: 36,
+              child: Row(
+                children: [
+                  const Expanded(child: _Kicker('Citt\u00e0')),
+                  Visibility(
+                    visible: keyboardVisible,
+                    maintainState: true,
+                    child: TextButton.icon(
+                      key: const ValueKey('close-keyboard'),
+                      onPressed: _dismissKeyboard,
+                      icon: const Icon(Icons.keyboard_hide_rounded, size: 18),
+                      label: const Text('Chiudi'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: _destructiveActionColor,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        textStyle: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                child: Text(
-                  _isLoading ? 'Attendi...' : 'Cerca',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
-                ),
+                ],
               ),
-            );
+            ),
+            const SizedBox(height: 7),
+            SizedBox(height: controlsHeight, child: controls),
+          ],
+        );
+      },
+    );
+  }
 
-            final showSuggestions =
-                _showSuggestions && (_isSuggesting || _suggestions.isNotEmpty);
-            final actionArea = AnimatedSwitcher(
-              duration: const Duration(milliseconds: 160),
-              child: showSuggestions ? _suggestionsBox() : button,
-            );
+  Widget _searchControls({required bool keyboardVisible}) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < 430;
+        final controlHeight = compact ? 46.0 : 50.0;
+        final input = _cityInput(height: controlHeight);
+        final button = SizedBox(
+          height: controlHeight,
+          width: compact ? double.infinity : 116,
+          child: FilledButton(
+            onPressed: _isLoading ? null : _getWeather,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF2563EB),
+              disabledBackgroundColor: const Color(0xFF7BA2F3),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+            ),
+            child: Text(
+              _isLoading ? 'Attendi...' : 'Cerca',
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+          ),
+        );
 
-            if (compact) {
-              return Column(
-                children: [input, const SizedBox(height: 10), actionArea],
-              );
-            }
+        final showSuggestions =
+            _showSuggestions && (_isSuggesting || _suggestions.isNotEmpty);
+        final actionArea = showSuggestions
+            ? TextFieldTapRegion(child: _suggestionsBox())
+            : button;
 
-            if (showSuggestions) {
-              return Column(
-                children: [input, const SizedBox(height: 10), actionArea],
-              );
-            }
+        if (compact) {
+          return Column(
+            mainAxisSize: keyboardVisible ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              input,
+              const SizedBox(height: 10),
+              Flexible(
+                fit: keyboardVisible && showSuggestions
+                    ? FlexFit.tight
+                    : FlexFit.loose,
+                child: actionArea,
+              ),
+            ],
+          );
+        }
 
-            return Row(
-              children: [
-                Expanded(child: input),
-                const SizedBox(width: 10),
-                button,
-              ],
-            );
-          },
-        ),
-      ],
+        if (showSuggestions) {
+          return Column(
+            children: [input, const SizedBox(height: 10), actionArea],
+          );
+        }
+
+        return Row(
+          children: [
+            Expanded(child: input),
+            const SizedBox(width: 10),
+            button,
+          ],
+        );
+      },
     );
   }
 
@@ -626,6 +861,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
         textInputAction: TextInputAction.search,
         onChanged: _onCityChanged,
         onSubmitted: (_) => _getWeather(),
+        onTapOutside: (_) => _dismissKeyboard(),
         onTap: () {
           if (_suggestions.isNotEmpty || _isSuggesting) {
             setState(() => _showSuggestions = true);
@@ -633,6 +869,14 @@ class _WeatherScreenState extends State<WeatherScreen> {
         },
         decoration: InputDecoration(
           hintText: 'Roma, Milano, New York',
+          suffixIcon: _cityController.text.isEmpty
+              ? null
+              : IconButton(
+                  key: const ValueKey('clear-city-input'),
+                  onPressed: _clearCityInput,
+                  icon: const Icon(Icons.close_rounded),
+                  tooltip: 'Cancella testo',
+                ),
           filled: true,
           fillColor: Colors.white.withValues(alpha: .88),
           contentPadding: const EdgeInsets.symmetric(horizontal: 16),
@@ -654,6 +898,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
   }
 
   Widget _suggestionsBox() {
+    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+
     return Container(
       key: const ValueKey('suggestions'),
       width: double.infinity,
@@ -681,59 +927,72 @@ class _WeatherScreenState extends State<WeatherScreen> {
                 ),
               ),
             )
-          : Column(
-              children: _suggestions.map((suggestion) {
-                final meta =
-                    suggestion.admin1 != null &&
-                        suggestion.label.contains(', ${suggestion.admin1},')
-                    ? '${suggestion.admin1}, ${suggestion.country}'
-                    : suggestion.country;
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Material(
-                    color: const Color(0xB3EFF6FF),
-                    borderRadius: BorderRadius.circular(13),
-                    child: InkWell(
+          : ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: keyboardVisible ? double.infinity : 210,
+              ),
+              child: ListView.builder(
+                key: const ValueKey('suggestions-list'),
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.manual,
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                itemCount: _suggestions.length,
+                itemBuilder: (context, index) {
+                  final suggestion = _suggestions[index];
+                  final labelPrefix = '${suggestion.name}, ';
+                  final meta = suggestion.label.startsWith(labelPrefix)
+                      ? suggestion.label.substring(labelPrefix.length)
+                      : suggestion.country;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Material(
+                      color: const Color(0xB3EFF6FF),
                       borderRadius: BorderRadius.circular(13),
-                      onTap: () => _selectSuggestion(suggestion),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 8,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                suggestion.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 14,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(13),
+                        onTap: () => _selectSuggestion(suggestion),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                flex: 2,
+                                child: Text(
+                                  suggestion.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 14,
+                                  ),
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: Text(
-                                meta,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF667085),
-                                  fontSize: 12,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                flex: 3,
+                                child: Text(
+                                  meta,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF667085),
+                                    fontSize: 12,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              }).toList(),
+                  );
+                },
+              ),
             ),
     );
   }
@@ -845,7 +1104,7 @@ class _WeatherCard extends StatelessWidget {
                   const _Kicker('Localit\u00e0'),
                   const SizedBox(height: 6),
                   Text(
-                    '${weather.city}, ${weather.country}',
+                    weather.locationLabel,
                     style: TextStyle(
                       fontSize: isDesktop ? 39 : 24,
                       height: 1.04,

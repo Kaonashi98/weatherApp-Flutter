@@ -1,0 +1,8 @@
+Prima versione pubblica di WeatherApp.
+
+- Meteo attuale, temperatura, umidità e vento.
+- Ora locale ed eventi di sole e luna.
+- Ricerca città con suggerimenti chiari e località omonime distinguibili.
+- Ultime cinque città consultate salvate soltanto sul dispositivo.
+- Interfaccia adattiva con animazioni coerenti con il meteo.
+- Gestione chiara degli errori di rete e dei servizi temporaneamente non disponibili.

@@ -1,0 +1,8 @@
+Le città cercate vengono ora memorizzate sul dispositivo e mostrate nella sezione Recenti, sopra le città suggerite.
+
+- Accesso rapido alle località già consultate.
+- Ordine automatico dalla ricerca più recente.
+- Eliminazione dei duplicati.
+- Provincia o suddivisione amministrativa visibile per distinguere le località omonime.
+- Comando per cancellare tutta la cronologia locale.
+- Aggiornamenti tecnici e miglioramenti di affidabilità.

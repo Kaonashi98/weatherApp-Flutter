@@ -23,8 +23,7 @@ class WeatherService {
   static const _defaultForecastUrl = 'https://api.open-meteo.com/v1/forecast';
   static const _defaultAstronomyUrl =
       'https://api.met.no/weatherapi/sunrise/3.0';
-  static const _userAgent =
-      'WeatherAppFlutter/1.0 https://github.com/Kaonashi98/weatherApp-Flutter';
+  static const _userAgent = 'WeatherAppFlutter/1.0 https://github.com/Kaonashi98/weatherApp-Flutter';
 
   WeatherService({
     String? geocodingUrl,
@@ -133,23 +132,26 @@ class WeatherService {
     return _getWeatherForPlace({
       'name': suggestion.name,
       'country': suggestion.country,
+      'country_code': suggestion.countryCode,
       'admin1': suggestion.admin1,
+      'admin2': suggestion.admin2,
       'latitude': suggestion.latitude,
       'longitude': suggestion.longitude,
     });
   }
 
   Future<WeatherViewModel> getWeather(String city) async {
-    final searchName = _getSearchName(city.trim());
+    final requestedLocation = city.trim();
+    final searchName = _getSearchName(requestedLocation);
     if (searchName.length < 4) {
-      throw Exception('Nome citta troppo breve.');
+      throw Exception('Nome città troppo breve.');
     }
 
     final geocoding = await _getJson(
       Uri.parse(_geocodingUrl).replace(
         queryParameters: {
           'name': searchName,
-          'count': '5',
+          'count': '8',
           'language': 'it',
           'format': 'json',
         },
@@ -159,7 +161,7 @@ class WeatherService {
     final places = (geocoding['results'] as List<dynamic>? ?? [])
         .whereType<Map<String, dynamic>>()
         .toList();
-    final place = _findBestPlace(searchName, places);
+    final place = _findBestPlace(requestedLocation, places);
     if (place == null) {
       throw const WeatherNotFoundException();
     }
@@ -289,23 +291,31 @@ class WeatherService {
 
     for (final place in places) {
       final country = _getCountryName(place);
-      final admin = (place['admin1'] as String?)?.trim();
+      final admin1 = (place['admin1'] as String?)?.trim();
+      final admin2 = (place['admin2'] as String?)?.trim();
+      final countryCode = (place['country_code'] as String?)
+          ?.trim()
+          .toUpperCase();
       final name = place['name'] as String? ?? '';
       final latitude = (place['latitude'] as num?)?.toDouble();
       final longitude = (place['longitude'] as num?)?.toDouble();
       if (name.isEmpty || latitude == null || longitude == null) continue;
 
-      final key =
-          '${_normalizeText(name)}-${_normalizeText(country)}-${admin == null ? '' : _normalizeText(admin)}';
-      if (seen.contains(key)) continue;
-      seen.add(key);
+      final sourceId = place['id'];
+      final key = sourceId == null
+          ? '${_normalizeText(name)}-${_normalizeText(country)}-'
+                '${latitude.toStringAsFixed(5)}-${longitude.toStringAsFixed(5)}'
+          : 'geonames-$sourceId';
+      if (!seen.add(key)) continue;
 
       suggestions.add(
         CitySuggestion(
           id: '$key-$latitude-$longitude',
           name: name,
           country: country,
-          admin1: admin,
+          admin1: admin1,
+          admin2: admin2,
+          countryCode: countryCode,
           latitude: latitude,
           longitude: longitude,
           label: _getPlaceLabel(place, country),
@@ -395,8 +405,9 @@ class WeatherService {
     final referenceDate = _formatDate(_getLocalNow(offsetSeconds));
 
     return WeatherViewModel(
-      city: place['name'] as String? ?? 'Localita',
+      city: place['name'] as String? ?? 'Località',
       country: _getCountryName(place),
+      locationLabel: _getPlaceLabel(place, _getCountryName(place)),
       temperature: (current['temperature_2m'] as num?)?.round() ?? 0,
       windSpeed: (current['wind_speed_10m'] as num?)?.round() ?? 0,
       humidity: (current['relative_humidity_2m'] as num?)?.round() ?? 0,
@@ -443,13 +454,17 @@ class WeatherService {
 
   String _getPlaceLabel(Map<String, dynamic> place, String country) {
     final name = place['name'] as String? ?? '';
-    final admin = (place['admin1'] as String?)?.trim();
-    final showAdmin =
-        admin != null &&
-        admin.isNotEmpty &&
-        _normalizeText(admin) != _normalizeText(name) &&
-        _normalizeText(admin) != _normalizeText(country);
-    return showAdmin ? '$name, $admin, $country' : '$name, $country';
+    final admin1 = (place['admin1'] as String?)?.trim();
+    final parts = <String>[name];
+    for (final value in [admin1, country]) {
+      if (value == null || value.isEmpty) continue;
+      final normalizedValue = _normalizeText(value);
+      final alreadyPresent = parts.any(
+        (part) => _normalizeText(part) == normalizedValue,
+      );
+      if (!alreadyPresent) parts.add(value);
+    }
+    return parts.join(', ');
   }
 
   String? _getEventTime(Map<String, dynamic> response, String key) {
@@ -463,7 +478,13 @@ class WeatherService {
     String query,
     List<Map<String, dynamic>> places,
   ) {
-    final acceptedNames = _getAcceptedNames(query);
+    final normalizedQuery = _normalizeText(query);
+    for (final place in places) {
+      final completeLabel = _getPlaceLabel(place, _getCountryName(place));
+      if (_normalizeText(completeLabel) == normalizedQuery) return place;
+    }
+
+    final acceptedNames = _getAcceptedNames(_getSearchName(query));
     for (final place in places) {
       final normalizedName = _normalizeText(place['name'] as String? ?? '');
       final accepted = acceptedNames.any(

@@ -99,6 +99,7 @@ void main() {
       return WeatherViewModel(
         city: 'Roma',
         country: 'Italia',
+        locationLabel: 'Roma, Lazio, Italia',
         temperature: 25,
         windSpeed: 8,
         humidity: 45,

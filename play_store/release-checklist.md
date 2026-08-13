@@ -25,7 +25,7 @@
 
 - [x] Icona Play 512 × 512 PNG, massimo 1 MB.
 - [x] Feature graphic 1024 × 500 PNG/JPEG.
-- [x] Due screenshot telefono 1080 x 2160 preparati e verificati (rapporto 2:1).
+- [x] Quattro screenshot telefono 1080 x 1920 preparati e verificati (rapporto 9:16).
 - [x] Descrizione breve e completa.
 - [x] Categoria Meteo e contatti sviluppatore definiti.
 - [x] Dichiarazione annunci prevista: No.
@@ -35,9 +35,9 @@
 
 ## Verifica tecnica
 
-- [x] `flutter analyze` — nessun problema.
-- [x] `flutter test` — 10 test superati.
-- [x] `flutter build appbundle --release` - AAB firmato generato.
+- [x] `flutter analyze` e formattazione — nessun problema sulla build finale 1.0.0+3.
+- [x] `flutter test` — 21 test superati sulla build finale 1.0.0+3.
+- [x] `flutter build appbundle --release` — AAB firmato finale generato.
 - [x] Firma AAB e certificato upload verificati; certificato pubblico esportato.
 - [x] Target API 36 e allineamento 16 KB verificati sugli artefatti release.
 - [x] APK release x86_64 installato e verificato visivamente sull'emulatore.
@@ -49,6 +49,6 @@
 - [ ] Caricare l'AAB in Internal testing.
 - [ ] Controllare Pre-launch report e App Bundle Explorer.
 - [ ] Correggere eventuali avvisi Play Console.
-- [ ] Se l'account è personale e soggetto al requisito: test chiuso con almeno 12 tester per 14 giorni continuativi.
-- [x] Note di rilascio italiane preparate per la versione 1.0.0.
+- [x] Test chiuso avviato con 12 tester; il 13 agosto 2026 la Console indicava 13 giorni consecutivi, in attesa dello sblocco automatico del quattordicesimo giorno.
+- [x] Note e pacchetto definitivo della versione 1.0.0+3 verificati.
 - [ ] Promuovere in produzione solo dopo esito positivo dei controlli.

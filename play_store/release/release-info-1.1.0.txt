@@ -1,0 +1,25 @@
+WeatherApp - release Google Play
+
+Versione: 1.1.0
+Codice versione: 2
+Nome pacchetto: com.kaonashi98.weatherapp
+SDK Android di destinazione: 36
+File AAB: weatherapp-1.1.0+2-release.aab
+Dimensione AAB: 71.914.855 byte (circa 68,6 MB)
+SHA-256: AC9ED52D88E3CB8C944C0E87965A6AEBCA3FB5F2E2D051F2F5D4B0C1EDFEE24E
+Data build: 12 agosto 2026
+Stato AAB: precedente alle ultime correzioni; da rigenerare prima del caricamento su Google Play
+
+Verifiche completate:
+- flutter analyze: nessun problema rilevato
+- flutter test: 19 test superati
+- dipendenze dirette: aggiornate alle versioni compatibili più recenti
+- firma dell'AAB precedente: verificata
+
+Novità principali:
+- cronologia persistente delle città cercate, disponibile prima delle città suggerite
+- selezione rapida di una città recente
+- rimozione completa della cronologia locale tramite il pulsante Cancella
+- eliminazione dei duplicati tecnici nei suggerimenti e nelle località recenti
+- provincia o suddivisione amministrativa mostrata per distinguere le località omonime
+- informativa privacy aggiornata per descrivere il salvataggio locale

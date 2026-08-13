@@ -1,0 +1,31 @@
+WeatherApp - candidata Google Play produzione
+
+Versione: 1.0.0
+Codice versione: 3
+Nome pacchetto: com.kaonashi98.weatherapp
+SDK minimo: 24
+SDK Android di destinazione: 36
+File AAB: weatherapp-1.0.0+3-release.aab
+Dimensione AAB: 72.052.237 byte (circa 68,7 MB)
+SHA-256 AAB: AF8EA5737654E28DF290BF351DC386911F205F32F99C777ADC4E6619B1B03A30
+SHA-256 certificato upload: C1:3D:E5:E2:42:87:D9:60:03:9B:2E:91:F7:13:ED:F3:A7:14:A9:E5:A7:62:25:9E:87:1E:12:BF:D7:7F:3D:8F
+Data build: 13 agosto 2026
+
+Verifiche completate:
+- dart format: 10 file controllati, nessuna modifica necessaria
+- flutter analyze: nessun problema
+- flutter test: 21 test superati
+- build AAB firmata: completata
+- Bundletool 1.18.3 validate: superato
+- pacchetto, versione e target API verificati dal manifest unito
+- unico permesso funzionale: android.permission.INTERNET
+- certificato upload coincidente con quello già esportato
+- allineamento librerie native: PAGE_ALIGNMENT_16K
+- APK universale temporaneo: zipalign -P 16 superato
+- avvio release sull'emulatore: riuscito; nessun errore Flutter o AndroidRuntime nei log
+
+Controlli esterni ancora necessari:
+- pubblicare la privacy policy aggiornata che dichiara la cronologia locale
+- caricare l'AAB e controllare App Bundle Explorer e Pre-launch report
+- installare la build distribuita da Google Play su almeno un telefono reale
+- completare le risposte reali sul reclutamento e feedback dei 12 tester
