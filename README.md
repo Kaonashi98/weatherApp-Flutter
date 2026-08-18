@@ -44,10 +44,12 @@ flutter test
 
 I test coprono i casi di connessione assente, località non trovata, indisponibilità del servizio, deduplicazione delle località, cronologia locale e interazioni principali della schermata iniziale.
 
+`test/responsive_layout_test.dart` ripete la schermata iniziale su sei formati di schermo con i caratteri di sistema da 1x a 2x e fallisce se compare un overflow, se la ricerca finisce fuori dalla piega o se le città non sono raggiungibili: è il test che protegge le soglie dell'intestazione in `weather_screen.dart`, da ritarare se ne cambiano testi o stili. `test/lifecycle_test.dart` verifica che l'orologio interno si fermi con l'app in background e che la schermata non chiuda un servizio meteo ricevuto dall'esterno.
+
 ## Note per la release
 
 I materiali di lavoro per Google Play sono in `play_store/`. L'accesso a privacy, fonti e licenze è disponibile sotto l'elenco delle città, senza alterare l'interfaccia originale ripristinata.
 
-L'application ID definitivo è `com.kaonashi98.weatherapp`. La chiave privata di caricamento e il file `android/key.properties` sono configurati e ignorati da Git. La privacy policy è pubblicata all'indirizzo `https://weather-app-blond-six-70.vercel.app/privacy.html`.
+L'application ID definitivo è `com.kaonashi98.weatherapp`. La chiave privata di caricamento e il file `android/key.properties` sono configurati e ignorati da Git. La privacy policy aggiornata è pronta in `play_store/privacy-policy.html` e va pubblicata all'indirizzo `https://weather-app-blond-six-70.vercel.app/privacy.html`: il testo attualmente online è obsoleto perché non dichiara la cronologia locale delle città, e va aggiornato prima dell'invio a Google Play.
 
 Per ogni nuova release su Google Play occorre aumentare il numero di build nel `pubspec.yaml` e generare un nuovo App Bundle firmato. I file di firma privati restano esclusi da Git.

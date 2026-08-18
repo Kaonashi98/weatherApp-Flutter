@@ -1,31 +1,57 @@
 WeatherApp - candidata Google Play produzione
 
 Versione: 1.0.0
-Codice versione: 3
+Codice versione: 4
 Nome pacchetto: com.kaonashi98.weatherapp
 SDK minimo: 24
 SDK Android di destinazione: 36
-File AAB: weatherapp-1.0.0+3-release.aab
-Dimensione AAB: 72.052.237 byte (circa 68,7 MB)
-SHA-256 AAB: AF8EA5737654E28DF290BF351DC386911F205F32F99C777ADC4E6619B1B03A30
+File AAB: weatherapp-1.0.0+4-release.aab
+Dimensione AAB: 72.981.052 byte (circa 69,6 MB)
+SHA-256 AAB: A954FA0C040C2925A1E89A25CF062AAFAC421CAD482DAAA95601E2AA50D8E460
 SHA-256 certificato upload: C1:3D:E5:E2:42:87:D9:60:03:9B:2E:91:F7:13:ED:F3:A7:14:A9:E5:A7:62:25:9E:87:1E:12:BF:D7:7F:3D:8F
-Data build: 13 agosto 2026
+Data build: 18 agosto 2026
+
+Novita rispetto al codice versione 3:
+- il pannello di ricerca riduce l'intestazione decorativa quando lo spazio non
+  basta, cosi ricerca e citta restano visibili sui telefoni compatti e con i
+  caratteri di sistema ingranditi
+- l'orologio interno si ferma quando l'app va in background e riparte al
+  rientro in primo piano
+- stringhe di sistema di Material e Cupertino in italiano
+- backup automatico disattivato e gesto di ritorno predittivo abilitato
+- sul telefono il ritorno di sistema chiude il pannello meteo e riporta alla
+  ricerca, come il pulsante "Cambia citta", invece di uscire dall'app
+- privacy policy e attribuzioni sono raggiungibili tramite collegamenti
+  cliccabili; Open-Meteo e MET Norway sono attribuiti anche sotto i dati meteo
 
 Verifiche completate:
-- dart format: 10 file controllati, nessuna modifica necessaria
+- dart format: 13 file controllati
 - flutter analyze: nessun problema
-- flutter test: 21 test superati
+- flutter test: 56 test superati
 - build AAB firmata: completata
-- Bundletool 1.18.3 validate: superato
-- pacchetto, versione e target API verificati dal manifest unito
+- integrita della firma verificata con jarsigner: "jar verified"; gli avvisi
+  relativi a certificato di upload autofirmato e assenza di timestamp sono
+  attesi per una chiave di caricamento Play
+- certificato upload coincidente con quello di weatherapp-upload-certificate.pem
+- struttura AAB verificata con Bundletool 1.18.3
+- pacchetto, versione, SDK minimo e di destinazione verificati sul manifest
+  unito del pacchetto
 - unico permesso funzionale: android.permission.INTERNET
-- certificato upload coincidente con quello già esportato
-- allineamento librerie native: PAGE_ALIGNMENT_16K
-- APK universale temporaneo: zipalign -P 16 superato
-- avvio release sull'emulatore: riuscito; nessun errore Flutter o AndroidRuntime nei log
+- allowBackup=false e enableOnBackInvokedCallback=true verificati sul manifest
+  unito
+- APK release installato da zero sull'emulatore Pixel 8 headless e senza audio:
+  avvio, meteo reale per Roma e Londra, eventi di sole e luna, ritorno alla
+  ricerca, salvataggio delle citta recenti, scorrimento dei dettagli,
+  attribuzioni visibili, assenza di rete e ripristino verificati
+- allineamento APK a pagine da 16 KB verificato con zipalign 37.0.0
+- quattro screenshot 1080 x 1920 distinti acquisiti dalla build release con
+  Pixel 8 mantenuto alla risoluzione nativa 1080 x 2400 e ritaglio 9:16
+  applicato soltanto ai PNG; nessun errore AndroidRuntime rilevato nei log
 
 Controlli esterni ancora necessari:
 - pubblicare la privacy policy aggiornata che dichiara la cronologia locale
 - caricare l'AAB e controllare App Bundle Explorer e Pre-launch report
-- installare la build distribuita da Google Play su almeno un telefono reale
-- completare le risposte reali sul reclutamento e feedback dei 12 tester
+- installare la build distribuita da Google Play su almeno un telefono reale,
+  provando anche con i caratteri di sistema ingranditi
+- creare la release di produzione dopo avere completato dichiarazioni, paesi,
+  scheda dello Store e controlli della Console

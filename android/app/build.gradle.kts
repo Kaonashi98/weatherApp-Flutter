@@ -25,7 +25,6 @@ android {
     }
 
     defaultConfig {
-        // Replace this template identifier before the first Play Console upload.
         applicationId = "com.kaonashi98.weatherapp"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion

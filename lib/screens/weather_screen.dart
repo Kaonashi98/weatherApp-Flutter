@@ -1,12 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../models/weather_models.dart';
 import '../services/recent_cities_store.dart';
 import '../services/weather_service.dart';
 import '../widgets/weather_scene.dart';
+
+enum _SearchHeader { complete, titleOnly, none }
 
 class WeatherScreen extends StatefulWidget {
   const WeatherScreen({
@@ -70,6 +74,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
   CitySuggestion? _selectedSuggestion;
   Timer? _suggestionTimer;
   Timer? _clockTimer;
+  AppLifecycleListener? _lifecycleListener;
+  bool _ownsWeatherService = false;
   bool _isLoading = false;
   bool _isSuggesting = false;
   bool _showSuggestions = false;
@@ -82,7 +88,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
     super.initState();
     _recentCitiesRepository =
         widget.recentCitiesRepository ?? RecentCitiesStore();
+    _ownsWeatherService = widget.weatherService == null;
     _weatherService = widget.weatherService ?? WeatherService();
+    _lifecycleListener = AppLifecycleListener(
+      onStateChange: _handleLifecycleChange,
+    );
     unawaited(_loadRecentCities());
   }
 
@@ -92,8 +102,19 @@ class _WeatherScreenState extends State<WeatherScreen> {
     _cityFocusNode.dispose();
     _suggestionTimer?.cancel();
     _clockTimer?.cancel();
-    _weatherService.dispose();
+    _lifecycleListener?.dispose();
+    if (_ownsWeatherService) _weatherService.dispose();
     super.dispose();
+  }
+
+  /// L'orologio aggiorna ora locale e sfondo ogni secondo: fuori schermo
+  /// consumerebbe batteria senza che nessuno veda il risultato.
+  void _handleLifecycleChange(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (_weather != null) _startClock();
+      return;
+    }
+    _clockTimer?.cancel();
   }
 
   Future<void> _getWeather() async {
@@ -387,13 +408,28 @@ class _WeatherScreenState extends State<WeatherScreen> {
                   body:
                       'Meteo e geocodifica: Open-Meteo, con dati attribuiti secondo CC BY 4.0 e località basate anche su GeoNames. Eventi di sole e luna: MET Norway, dati NLOD 2.0/CC BY 4.0. Icone meteo, logo e immagini atmosferiche sono risorse originali di WeatherApp.',
                 ),
-                const SelectableText(
-                  'nicolazingaro.dev@gmail.com\nweather-app-blond-six-70.vercel.app/privacy.html\nopen-meteo.com/en/terms\ndocs.api.met.no/doc/License.html\ngeonames.org',
-                  style: TextStyle(
-                    color: Color(0xFF1D4ED8),
-                    fontWeight: FontWeight.w700,
-                    height: 1.5,
-                  ),
+                const Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _ExternalLink(
+                      label: 'Informativa privacy',
+                      url:
+                          'https://weather-app-blond-six-70.vercel.app/privacy.html',
+                    ),
+                    _ExternalLink(
+                      label: 'Open-Meteo',
+                      url: 'https://open-meteo.com/en/terms',
+                    ),
+                    _ExternalLink(
+                      label: 'MET Norway',
+                      url: 'https://docs.api.met.no/doc/License.html',
+                    ),
+                    _ExternalLink(
+                      label: 'GeoNames',
+                      url: 'https://www.geonames.org/',
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 const Text(
@@ -416,143 +452,168 @@ class _WeatherScreenState extends State<WeatherScreen> {
         ? 0.07
         : _weatherService.solarOrbTop(weather);
 
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: WeatherScene(theme: sceneTheme, orbTop: orbTop),
-          ),
-          SafeArea(
-            child: LayoutBuilder(
-              builder: (context, viewport) {
-                if (viewport.maxWidth <= 0 || viewport.maxHeight <= 0) {
-                  return const ColoredBox(color: Colors.white);
-                }
+    // Sul telefono il meteo copre l'intera schermata: il gesto di ritorno deve
+    // riportare alla ricerca come fa il pulsante "Cambia città", non uscire
+    // dall'app. Negli altri formati i due pannelli convivono e il ritorno
+    // mantiene il comportamento di sistema.
+    final weatherPanelCoversScreen =
+        _isWeatherPanelOpen && MediaQuery.sizeOf(context).width <= 620;
 
-                final isDesktop = viewport.maxWidth > 1040;
-                final isTablet =
-                    viewport.maxWidth > 620 && viewport.maxWidth <= 1040;
-                final isMobile = !isDesktop && !isTablet;
-                final keyboardVisible =
-                    MediaQuery.viewInsetsOf(context).bottom > 0;
-                final isMobileOverlay = isMobile && _isWeatherPanelOpen;
-                final showMobileChrome =
-                    !isMobileOverlay && !(isMobile && keyboardVisible);
-                final shellWidth = isDesktop ? 1240.0 : 780.0;
-                final availableWidth = math.max(1.0, viewport.maxWidth - 20);
-                final shellHeight = isDesktop
-                    ? math.max(1.0, math.min(780.0, viewport.maxHeight - 28))
-                    : isTablet
-                    ? null
-                    : math.max(1.0, viewport.maxHeight - 20);
+    return PopScope(
+      canPop: !weatherPanelCoversScreen,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _showSearchPanel();
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: true,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: WeatherScene(theme: sceneTheme, orbTop: orbTop),
+            ),
+            SafeArea(
+              child: LayoutBuilder(
+                builder: (context, viewport) {
+                  if (viewport.maxWidth <= 0 || viewport.maxHeight <= 0) {
+                    return const ColoredBox(color: Colors.white);
+                  }
 
-                return SingleChildScrollView(
-                  keyboardDismissBehavior:
-                      ScrollViewKeyboardDismissBehavior.manual,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(minHeight: viewport.maxHeight),
-                    child: Center(
-                      child: Container(
-                        width: math.min(shellWidth, availableWidth),
-                        height: shellHeight,
-                        margin: EdgeInsets.symmetric(
-                          vertical: isDesktop ? 14 : 10,
-                        ),
-                        padding: EdgeInsets.all(
-                          isDesktop
-                              ? 24
-                              : isMobileOverlay
-                              ? 0
-                              : 12,
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        decoration: _shellDecoration(
-                          radius: isDesktop ? 28 : 22,
-                        ),
-                        child: Column(
-                          mainAxisSize: shellHeight == null
-                              ? MainAxisSize.min
-                              : MainAxisSize.max,
-                          children: [
-                            Offstage(
-                              offstage: !showMobileChrome,
-                              child: SizedBox(
-                                height: isDesktop ? 108 : 66,
-                                child: Center(
-                                  child: Image.asset(
-                                    'assets/images/weatherapp-logo-cropped.png',
-                                    width: isDesktop ? 520 : 330,
-                                    fit: BoxFit.contain,
-                                  ),
-                                ),
-                              ),
+                  final isDesktop = viewport.maxWidth > 1040;
+                  final isTablet =
+                      viewport.maxWidth > 620 && viewport.maxWidth <= 1040;
+                  final isMobile = !isDesktop && !isTablet;
+                  final keyboardVisible = _isSoftwareKeyboardVisible(context);
+                  final isMobileOverlay = isMobile && _isWeatherPanelOpen;
+                  final showMobileChrome =
+                      !isMobileOverlay && !(isMobile && keyboardVisible);
+                  final shellWidth = isDesktop ? 1240.0 : 780.0;
+                  final availableWidth = math.max(1.0, viewport.maxWidth - 20);
+                  final shellHeight = isDesktop
+                      ? math.max(1.0, math.min(780.0, viewport.maxHeight - 28))
+                      : isTablet
+                      ? null
+                      : math.max(1.0, viewport.maxHeight - 20);
+
+                  return SingleChildScrollView(
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.manual,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: viewport.maxHeight,
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: math.min(shellWidth, availableWidth),
+                          height: shellHeight,
+                          margin: EdgeInsets.symmetric(
+                            vertical: isDesktop ? 14 : 10,
+                          ),
+                          child: _FrostedGlass(
+                            radius: isDesktop ? 28 : 22,
+                            blurSigma: 22,
+                            padding: EdgeInsets.all(
+                              isDesktop
+                                  ? 24
+                                  : isMobileOverlay
+                                  ? 0
+                                  : 12,
                             ),
-                            SizedBox(
-                              height: showMobileChrome
-                                  ? (isDesktop ? 18 : 10)
-                                  : 0,
-                            ),
-                            ExpandedOrIntrinsic(
-                              expanded: shellHeight != null,
-                              child: isDesktop
-                                  ? Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.stretch,
-                                      children: [
-                                        Expanded(
-                                          flex: 82,
-                                          child: _searchPanel(),
-                                        ),
-                                        const SizedBox(width: 18),
-                                        Expanded(
-                                          flex: 118,
-                                          child: _weatherPanel(
-                                            isDesktop: true,
-                                            isOverlay: false,
-                                          ),
-                                        ),
-                                      ],
-                                    )
-                                  : _mobileOrTabletContent(isTablet: isTablet),
-                            ),
-                            Offstage(
-                              offstage: !showMobileChrome,
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const SizedBox(height: 4),
-                                  TextButton.icon(
-                                    onPressed: _showLegalInformation,
-                                    icon: const Icon(
-                                      Icons.privacy_tip_outlined,
-                                      size: 16,
-                                    ),
-                                    label: const Text(
-                                      'Privacy e fonti',
-                                      style: TextStyle(fontSize: 12),
-                                    ),
-                                    style: TextButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 2,
+                            fills: isMobileOverlay
+                                ? const [Color(0x4DFFFFFF), Color(0x33FFFFFF)]
+                                : const [Color(0x73FFFFFF), Color(0x47FFFFFF)],
+                            child: Column(
+                              mainAxisSize: shellHeight == null
+                                  ? MainAxisSize.min
+                                  : MainAxisSize.max,
+                              children: [
+                                Offstage(
+                                  offstage: !showMobileChrome,
+                                  child: SizedBox(
+                                    height: isDesktop ? 108 : 66,
+                                    child: Center(
+                                      child: _BrandMark(
+                                        width: isDesktop ? 520 : 330,
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                                SizedBox(
+                                  height: showMobileChrome
+                                      ? (isDesktop ? 18 : 10)
+                                      : 0,
+                                ),
+                                ExpandedOrIntrinsic(
+                                  expanded: shellHeight != null,
+                                  child: isDesktop
+                                      ? Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Expanded(
+                                              flex: 82,
+                                              child: _searchPanel(),
+                                            ),
+                                            const SizedBox(width: 18),
+                                            Expanded(
+                                              flex: 118,
+                                              child: _weatherPanel(
+                                                isDesktop: true,
+                                                isOverlay: false,
+                                              ),
+                                            ),
+                                          ],
+                                        )
+                                      : _mobileOrTabletContent(
+                                          isTablet: isTablet,
+                                        ),
+                                ),
+                                Offstage(
+                                  offstage: !showMobileChrome,
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      const SizedBox(height: 4),
+                                      TextButton.icon(
+                                        onPressed: _showLegalInformation,
+                                        icon: const Icon(
+                                          Icons.privacy_tip_outlined,
+                                          size: 16,
+                                        ),
+                                        label: const Text(
+                                          'Privacy e fonti',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: Colors.white,
+                                          backgroundColor: const Color(
+                                            0xD91E3A8A,
+                                          ),
+                                          visualDensity: VisualDensity.compact,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 4,
+                                          ),
+                                          shape: const StadiumBorder(),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              },
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -588,31 +649,30 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
   Widget _searchPanel() {
     final isMobile = MediaQuery.sizeOf(context).width <= 620;
-    final keyboardVisible =
-        isMobile && MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = isMobile && _isSoftwareKeyboardVisible(context);
 
     return _Panel(
       compact: isMobile,
       child: LayoutBuilder(
-        builder: (context, panelConstraints) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Offstage(
-              offstage: keyboardVisible,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const _Kicker('Ricerca'),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Controlla il meteo attuale della tua citt\u00e0',
-                    style: TextStyle(
-                      fontSize: isMobile ? 28 : 34,
-                      height: .98,
-                      fontWeight: FontWeight.w900,
-                      color: const Color(0xFF101828),
-                    ),
+        builder: (context, panelConstraints) {
+          final headerDetail = _searchHeaderDetail(context, panelConstraints);
+          final header = Offstage(
+            offstage: keyboardVisible || headerDetail == _SearchHeader.none,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _Kicker('Ricerca'),
+                const SizedBox(height: 8),
+                Text(
+                  'Controlla il meteo attuale della tua citt\u00e0',
+                  style: TextStyle(
+                    fontSize: isMobile ? 28 : 34,
+                    height: .98,
+                    fontWeight: FontWeight.w900,
+                    color: const Color(0xFF101828),
                   ),
+                ),
+                if (headerDetail == _SearchHeader.complete) ...[
                   const SizedBox(height: 10),
                   const Text(
                     'Temperatura, vento, umidit\u00e0 e condizioni attuali in pochi secondi.',
@@ -624,60 +684,98 @@ class _WeatherScreenState extends State<WeatherScreen> {
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-            SizedBox(height: keyboardVisible ? 0 : 14),
-            SizedBox(
-              height: keyboardVisible ? panelConstraints.maxHeight : null,
-              child: _searchBox(),
-            ),
-            if (_errorMessage.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              _Notice(message: _errorMessage),
-            ],
-            if (!keyboardVisible) ...[
-              const SizedBox(height: 16),
-              FlexibleOrIntrinsic(
-                child: SingleChildScrollView(
-                  key: const ValueKey('suggested-cities-scroll'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_recentCities.isNotEmpty) ...[
-                        Row(
-                          children: [
-                            const Expanded(child: _Kicker('Recenti')),
-                            TextButton.icon(
-                              onPressed: _clearRecentCities,
-                              icon: const Icon(Icons.delete_outline, size: 16),
-                              label: const Text('Cancella'),
-                              style: TextButton.styleFrom(
-                                foregroundColor: _destructiveActionColor,
-                                visualDensity: VisualDensity.compact,
-                                textStyle: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
+          );
+          final headerVisible =
+              !keyboardVisible && headerDetail != _SearchHeader.none;
+
+          final cityLists = Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_recentCities.isNotEmpty) ...[
+                Row(
+                  children: [
+                    const Expanded(child: _Kicker('Recenti')),
+                    TextButton.icon(
+                      onPressed: _clearRecentCities,
+                      icon: const Icon(Icons.delete_outline, size: 16),
+                      label: const Text('Cancella'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: _destructiveActionColor,
+                        visualDensity: VisualDensity.compact,
+                        textStyle: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
                         ),
-                        const SizedBox(height: 7),
-                        _recentCityChips(),
-                        const SizedBox(height: 16),
-                      ],
-                      const _Kicker('Città suggerite'),
-                      const SizedBox(height: 7),
-                      _cityChips(_quickCities),
-                    ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                _recentCityChips(),
+                const SizedBox(height: 16),
+              ],
+              const _Kicker('Città suggerite'),
+              const SizedBox(height: 7),
+              _cityChips(_quickCities),
+            ],
+          );
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              header,
+              SizedBox(height: headerVisible ? 14 : 0),
+              SizedBox(
+                height: keyboardVisible ? panelConstraints.maxHeight : null,
+                child: _searchBox(),
+              ),
+              if (_errorMessage.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                _Notice(message: _errorMessage),
+              ],
+              if (!keyboardVisible) ...[
+                const SizedBox(height: 16),
+                FlexibleOrIntrinsic(
+                  child: SingleChildScrollView(
+                    key: const ValueKey('suggested-cities-scroll'),
+                    child: cityLists,
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
-        ),
+          );
+        },
       ),
     );
+  }
+
+  /// Alle città resta lo spazio che l'intestazione non occupa: sui telefoni
+  /// compatti o con i caratteri di sistema ingranditi quello spazio si annulla
+  /// e le città diventano irraggiungibili. L'intestazione è decorativa e viene
+  /// quindi ridotta per gradi, come già avviene quando si apre la tastiera,
+  /// per tenere sempre visibili ricerca e città.
+  /// Le soglie sono verificate da `test/responsive_layout_test.dart`: se
+  /// cambiano i testi o gli stili dell'intestazione vanno ritarate.
+  _SearchHeader _searchHeaderDetail(
+    BuildContext context,
+    BoxConstraints panelConstraints,
+  ) {
+    // Nel layout in colonna il pannello cresce con il contenuto e scorre, così
+    // le città restano raggiungibili senza ridurre l'intestazione.
+    if (!panelConstraints.hasBoundedHeight) return _SearchHeader.complete;
+    final available =
+        panelConstraints.maxHeight / MediaQuery.textScalerOf(context).scale(1);
+    if (available >= 540) return _SearchHeader.complete;
+    if (available >= 420) return _SearchHeader.titleOnly;
+    return _SearchHeader.none;
+  }
+
+  /// Gboard sull'emulatore può riservare pochi pixel per la barra stylus
+  /// senza mostrare la QWERTY: sotto questa soglia il pannello resta normale.
+  bool _isSoftwareKeyboardVisible(BuildContext context) {
+    return MediaQuery.viewInsetsOf(context).bottom > 120;
   }
 
   Widget _recentCityChips() {
@@ -736,7 +834,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
   }
 
   Widget _searchBox() {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = _isSoftwareKeyboardVisible(context);
     final controls = _searchControls(keyboardVisible: keyboardVisible);
 
     return LayoutBuilder(
@@ -861,7 +959,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
         textInputAction: TextInputAction.search,
         onChanged: _onCityChanged,
         onSubmitted: (_) => _getWeather(),
-        onTapOutside: (_) => _dismissKeyboard(),
+        onTapOutside: (_) {
+          // Il tocco che apre il campo fa rialzare il layout: se chiudessimo
+          // subito, il dito finirebbe "fuori" dal campo e la tastiera sparirebbe.
+          if (!_isSoftwareKeyboardVisible(context)) return;
+          _dismissKeyboard();
+        },
         onTap: () {
           if (_suggestions.isNotEmpty || _isSuggesting) {
             setState(() => _showSuggestions = true);
@@ -898,7 +1001,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
   }
 
   Widget _suggestionsBox() {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = _isSoftwareKeyboardVisible(context);
 
     return Container(
       key: const ValueKey('suggestions'),
@@ -1000,41 +1103,25 @@ class _WeatherScreenState extends State<WeatherScreen> {
   Widget _weatherPanel({required bool isDesktop, required bool isOverlay}) {
     return _WeatherPanelShell(
       isOverlay: isOverlay,
-      onBack: isOverlay ? _showSearchPanel : null,
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 260),
         child: _isLoading
-            ? const _LoadingWeather(key: ValueKey('loading'))
+            ? _LoadingWeather(
+                key: const ValueKey('loading'),
+                onBack: isOverlay ? _showSearchPanel : null,
+              )
             : _weather == null
-            ? const _EmptyWeather(key: ValueKey('empty'))
+            ? _EmptyWeather(
+                key: const ValueKey('empty'),
+                onBack: isOverlay ? _showSearchPanel : null,
+              )
             : _WeatherCard(
                 key: const ValueKey('weather'),
                 weather: _weather!,
                 isDesktop: isDesktop,
+                onBack: isOverlay ? _showSearchPanel : null,
               ),
       ),
-    );
-  }
-
-  BoxDecoration _shellDecoration({required double radius}) {
-    return BoxDecoration(
-      borderRadius: BorderRadius.circular(radius),
-      border: Border.all(color: Colors.white.withValues(alpha: .36)),
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: .86),
-          Colors.white.withValues(alpha: .62),
-        ],
-      ),
-      boxShadow: [
-        BoxShadow(
-          color: const Color(0xFF0F172A).withValues(alpha: .24),
-          blurRadius: 80,
-          offset: const Offset(0, 28),
-        ),
-      ],
     );
   }
 
@@ -1065,10 +1152,12 @@ class _WeatherCard extends StatelessWidget {
     super.key,
     required this.weather,
     required this.isDesktop,
+    this.onBack,
   });
 
   final WeatherViewModel weather;
   final bool isDesktop;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -1101,20 +1190,32 @@ class _WeatherCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const _Kicker('Localit\u00e0'),
+                  SizedBox(
+                    height: onBack == null ? null : 38,
+                    child: const Align(
+                      alignment: Alignment.centerLeft,
+                      child: _Kicker('Localit\u00e0'),
+                    ),
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     weather.locationLabel,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: isDesktop ? 39 : 24,
                       height: 1.04,
                       fontWeight: FontWeight.w900,
-                      color: const Color(0xFF101828),
+                      color: const Color(0xFF0F172A),
                     ),
                   ),
                 ],
               ),
             ),
+            if (onBack != null) ...[
+              const SizedBox(width: 10),
+              _BackToSearchButton(onPressed: onBack!),
+            ],
             if (isDesktop) ...[const SizedBox(width: 18), conditionBadge],
           ],
         ),
@@ -1126,6 +1227,41 @@ class _WeatherCard extends StatelessWidget {
         _TemperatureSummary(weather: weather, isDesktop: isDesktop),
         SizedBox(height: isDesktop ? 14 : 10),
         _DetailsList(weather: weather, isMobile: isMobile),
+        const SizedBox(height: 12),
+        const Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          runSpacing: 2,
+          children: [
+            Text(
+              'Dati meteo:',
+              style: TextStyle(
+                color: Color(0xFF475467),
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            _ExternalLink(
+              label: 'Open-Meteo',
+              url: 'https://open-meteo.com/',
+              compact: true,
+            ),
+            Text(
+              '· astronomia:',
+              style: TextStyle(
+                color: Color(0xFF475467),
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            _ExternalLink(
+              label: 'MET Norway',
+              url: 'https://www.met.no/',
+              compact: true,
+            ),
+          ],
+        ),
       ],
     );
   }
@@ -1149,14 +1285,14 @@ class _TemperatureSummary extends StatelessWidget {
                 fontSize: isDesktop ? 122 : 58,
                 height: .86,
                 fontWeight: FontWeight.w900,
-                color: const Color(0xFF101828),
+                color: const Color(0xFF0F172A),
               ),
               children: [
                 TextSpan(
                   text: '\u00b0C',
                   style: TextStyle(
                     fontSize: isDesktop ? 32 : 22,
-                    color: const Color(0xFF667085),
+                    color: const Color(0xFF475467),
                   ),
                 ),
               ],
@@ -1168,19 +1304,8 @@ class _TemperatureSummary extends StatelessWidget {
           height: isDesktop ? 132 : 96,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(isDesktop ? 34 : 24),
-            border: Border.all(color: Colors.white.withValues(alpha: .64)),
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Colors.white, Color(0xFFDBEAFE)],
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF2563EB).withValues(alpha: .14),
-                blurRadius: 36,
-                offset: const Offset(0, 14),
-              ),
-            ],
+            border: Border.all(color: Colors.white.withValues(alpha: .55)),
+            color: Colors.white.withValues(alpha: .42),
           ),
           child: Semantics(
             label: weather.description,
@@ -1205,16 +1330,9 @@ class _TemperatureSummary extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 112),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .56),
+        color: Colors.white.withValues(alpha: .42),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0x140F172A)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF2563EB).withValues(alpha: .06),
-            blurRadius: 26,
-            offset: const Offset(0, 12),
-          ),
-        ],
+        border: Border.all(color: Colors.white.withValues(alpha: .4)),
       ),
       child: content,
     );
@@ -1329,6 +1447,169 @@ class _LegalSection extends StatelessWidget {
   }
 }
 
+class _ExternalLink extends StatelessWidget {
+  const _ExternalLink({
+    required this.label,
+    required this.url,
+    this.compact = false,
+  });
+
+  final String label;
+  final String url;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextButton(
+      onPressed: () async {
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        try {
+          final opened = await launchUrl(
+            Uri.parse(url),
+            mode: LaunchMode.externalApplication,
+          );
+          if (!opened && context.mounted) {
+            messenger?.showSnackBar(
+              const SnackBar(
+                content: Text('Impossibile aprire il collegamento.'),
+              ),
+            );
+          }
+        } catch (_) {
+          if (context.mounted) {
+            messenger?.showSnackBar(
+              const SnackBar(
+                content: Text('Impossibile aprire il collegamento.'),
+              ),
+            );
+          }
+        }
+      },
+      style: TextButton.styleFrom(
+        minimumSize: compact ? const Size(0, 28) : null,
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 2)
+            : const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        tapTargetSize: compact
+            ? MaterialTapTargetSize.shrinkWrap
+            : MaterialTapTargetSize.padded,
+        foregroundColor: const Color(0xFF1D4ED8),
+        textStyle: TextStyle(
+          fontSize: compact ? 11 : 13,
+          fontWeight: FontWeight.w900,
+          decoration: TextDecoration.underline,
+        ),
+      ),
+      child: Text(label),
+    );
+  }
+}
+
+class _BrandMark extends StatelessWidget {
+  const _BrandMark({required this.width});
+
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget logo({Color? tint}) {
+      final image = Image.asset(
+        'assets/images/weatherapp-logo-cropped.png',
+        width: width,
+        fit: BoxFit.contain,
+      );
+      if (tint == null) return image;
+      return ColorFiltered(
+        colorFilter: ColorFilter.mode(tint, BlendMode.srcIn),
+        child: image,
+      );
+    }
+
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        ImageFiltered(
+          imageFilter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+          child: Opacity(
+            opacity: .55,
+            child: logo(tint: const Color(0xFF04101F)),
+          ),
+        ),
+        logo(),
+      ],
+    );
+  }
+}
+
+class _FrostedGlass extends StatelessWidget {
+  const _FrostedGlass({
+    required this.child,
+    required this.radius,
+    this.blurSigma = 0,
+    this.padding,
+    this.width,
+    this.height,
+    this.fills = const [Color(0x66FFFFFF), Color(0x3DFFFFFF)],
+    this.shadow = true,
+  });
+
+  final Widget child;
+  final double radius;
+  final double blurSigma;
+  final EdgeInsetsGeometry? padding;
+  final double? width;
+  final double? height;
+  final List<Color> fills;
+  final bool shadow;
+
+  @override
+  Widget build(BuildContext context) {
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radius),
+    );
+    Widget painted = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: Colors.white.withValues(alpha: .62)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: fills,
+        ),
+      ),
+      child: padding == null ? child : Padding(padding: padding!, child: child),
+    );
+
+    if (blurSigma > 0) {
+      painted = BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+        child: painted,
+      );
+    }
+
+    return Container(
+      width: width,
+      height: height,
+      decoration: ShapeDecoration(
+        shape: shape,
+        shadows: shadow
+            ? [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: .18),
+                  blurRadius: 50,
+                  offset: const Offset(0, 18),
+                ),
+              ]
+            : const [],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: painted,
+      ),
+    );
+  }
+}
+
 class _Panel extends StatelessWidget {
   const _Panel({required this.child, this.compact = false});
 
@@ -1337,84 +1618,37 @@ class _Panel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return _FrostedGlass(
       width: double.infinity,
-      constraints: const BoxConstraints(minHeight: 0),
+      radius: 24,
       padding: EdgeInsets.all(compact ? 18 : 24),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .84),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.white.withValues(alpha: .52)),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withValues(alpha: .14),
-            blurRadius: 50,
-            offset: const Offset(0, 18),
-          ),
-        ],
-      ),
+      fills: const [Color(0x7AFFFFFF), Color(0x5CFFFFFF)],
+      shadow: false,
       child: child,
     );
   }
 }
 
 class _WeatherPanelShell extends StatelessWidget {
-  const _WeatherPanelShell({
-    required this.child,
-    required this.isOverlay,
-    this.onBack,
-  });
+  const _WeatherPanelShell({required this.child, required this.isOverlay});
 
   final Widget child;
   final bool isOverlay;
-  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final content = SingleChildScrollView(child: child);
+
+    return _FrostedGlass(
       width: double.infinity,
       height: isOverlay ? double.infinity : null,
+      radius: isOverlay ? 22 : 24,
       padding: EdgeInsets.all(isOverlay ? 18 : 24),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(isOverlay ? 22 : 24),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: isOverlay ? .86 : .52),
-        ),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xF0FFFFFF), Color(0xD9ECFDF5)],
-        ),
-        boxShadow: isOverlay
-            ? []
-            : [
-                BoxShadow(
-                  color: const Color(0xFF0F172A).withValues(alpha: .14),
-                  blurRadius: 50,
-                  offset: const Offset(0, 18),
-                ),
-              ],
-      ),
-      child: isOverlay
-          ? Stack(
-              fit: StackFit.expand,
-              children: [
-                Positioned.fill(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.only(top: 52),
-                    child: child,
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  child: _BackToSearchButton(onPressed: onBack!),
-                ),
-              ],
-            )
-          : SingleChildScrollView(child: child),
+      fills: isOverlay
+          ? const [Color(0x85FFFFFF), Color(0x68FFFFFF)]
+          : const [Color(0x7AFFFFFF), Color(0x5CFFFFFF)],
+      shadow: !isOverlay,
+      child: content,
     );
   }
 }
@@ -1434,8 +1668,8 @@ class _BackToSearchButton extends StatelessWidget {
         label: const Text('Cambia citt\u00e0'),
         style: OutlinedButton.styleFrom(
           foregroundColor: const Color(0xFF0F172A),
-          backgroundColor: Colors.white.withValues(alpha: .96),
-          side: const BorderSide(color: Color(0x1A0F172A)),
+          backgroundColor: Colors.white.withValues(alpha: .55),
+          side: BorderSide(color: Colors.white.withValues(alpha: .7)),
           shape: const StadiumBorder(),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 13),
@@ -1458,7 +1692,7 @@ class _Kicker extends StatelessWidget {
         fontSize: 12,
         fontWeight: FontWeight.w900,
         letterSpacing: 1.2,
-        color: Color(0xFF475467),
+        color: Color(0xFF334155),
       ),
     );
   }
@@ -1514,9 +1748,9 @@ class _DetailTile extends StatelessWidget {
           ? const EdgeInsets.symmetric(horizontal: 12, vertical: 10)
           : const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: .70),
+        color: Colors.white.withValues(alpha: .38),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x1A0F172A)),
+        border: Border.all(color: Colors.white.withValues(alpha: .36)),
       ),
       child: Column(
         crossAxisAlignment: centered
@@ -1539,7 +1773,7 @@ class _DetailTile extends StatelessWidget {
                   : 16,
               height: smallValue ? 1.2 : 1.12,
               fontWeight: FontWeight.w900,
-              color: const Color(0xFF101828),
+              color: const Color(0xFF0F172A),
             ),
           ),
         ],
@@ -1549,11 +1783,13 @@ class _DetailTile extends StatelessWidget {
 }
 
 class _EmptyWeather extends StatelessWidget {
-  const _EmptyWeather({super.key});
+  const _EmptyWeather({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
-    return const Column(
+    final copy = const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _Kicker('Pronto per la ricerca'),
@@ -1579,11 +1815,24 @@ class _EmptyWeather extends StatelessWidget {
         ),
       ],
     );
+
+    if (onBack == null) return copy;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: copy),
+        const SizedBox(width: 10),
+        _BackToSearchButton(onPressed: onBack!),
+      ],
+    );
   }
 }
 
 class _LoadingWeather extends StatefulWidget {
-  const _LoadingWeather({super.key});
+  const _LoadingWeather({super.key, this.onBack});
+
+  final VoidCallback? onBack;
 
   @override
   State<_LoadingWeather> createState() => _LoadingWeatherState();
@@ -1617,7 +1866,17 @@ class _LoadingWeatherState extends State<_LoadingWeather>
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _Skeleton(width: 150, height: 16, progress: progress),
+            Row(
+              children: [
+                Expanded(
+                  child: _Skeleton(width: 150, height: 16, progress: progress),
+                ),
+                if (widget.onBack != null) ...[
+                  const SizedBox(width: 10),
+                  _BackToSearchButton(onPressed: widget.onBack!),
+                ],
+              ],
+            ),
             const SizedBox(height: 14),
             _Skeleton(width: double.infinity, height: 64, progress: progress),
             const SizedBox(height: 20),
@@ -1642,8 +1901,9 @@ class _LoadingWeatherState extends State<_LoadingWeather>
             const Text(
               'Aggiorno il meteo in tempo reale...',
               style: TextStyle(
-                color: Color(0xFF667085),
+                color: Color(0xFF1E3A8A),
                 fontWeight: FontWeight.w800,
+                fontSize: 14,
               ),
             ),
           ],

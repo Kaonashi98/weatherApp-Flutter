@@ -52,3 +52,4 @@ app.*.map.json
 /play_store/release/*.aab
 # Local private backups and publication working files
 /important_files/
+/play_store/assets/screenshots/_raw*.png

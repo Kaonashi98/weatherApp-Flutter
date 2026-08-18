@@ -1,6 +1,6 @@
 # Compilazione Data safety - WeatherApp 1.0.0
 
-Questa scheda descrive la versione `1.0.0+3` verificata il 13 agosto 2026. Ricontrollare le domande mostrate dalla Play Console prima dell'invio, perché Google può aggiornarne la formulazione.
+Questa scheda descrive la versione `1.0.0+4` verificata il 18 agosto 2026. Le indicazioni sono state ricontrollate nello stesso giorno sulla guida ufficiale Google Play relativa alla sezione Sicurezza dei dati. Ricontrollare comunque le domande mostrate dalla Play Console prima dell'invio, perché Google può aggiornarne la formulazione.
 
 ## Comportamento verificato
 
@@ -20,27 +20,22 @@ Questa scheda descrive la versione `1.0.0+3` verificata il 13 agosto 2026. Ricon
 - L'app raccoglie o condivide tipi di dati utente richiesti? **Sì**.
 - Tutti i dati raccolti sono cifrati durante il trasferimento? **Sì**.
 - Gli utenti possono richiedere l'eliminazione dei dati? **No** per i log tecnici conservati autonomamente dai fornitori. La cronologia locale è eliminabile dall'app, cancellando i dati o disinstallando.
-- Condivisione con terze parti: **No**, se Open-Meteo e MET Norway vengono dichiarati come fornitori che elaborano i dati esclusivamente per erogare la funzione richiesta. Verificare che questa interpretazione resti coerente con i termini correnti dei fornitori.
+- Condivisione con terze parti: **No** per il testo della città inviato in seguito alla specifica azione di ricerca o selezione avviata dall'utente, applicando l'eccezione Google per l'azione avviata dall'utente. Non basarsi sull'eccezione "fornitore di servizio": essa richiede che il soggetto elabori i dati per conto dello sviluppatore e secondo le sue istruzioni, condizione che non è stata dimostrata per questi servizi pubblici.
 
 ### Attività nell'app - Cronologia delle ricerche in-app
 
 - Raccolto: **Sì**.
-- Condiviso: **No** secondo l'eccezione per fornitori di servizio.
+- Condiviso: **No** secondo l'eccezione per la specifica azione avviata dall'utente, che si aspetta l'invio della città per ricevere il meteo richiesto.
 - Trattamento effimero: **No**, in modo conservativo, perché i fornitori possono conservare log tecnici.
 - Obbligatorio o facoltativo: **Obbligatorio per usare la ricerca meteo**.
 - Finalità: **Funzionalità dell'app**.
 
-### Posizione - Posizione approssimativa
+### Posizione
 
-Se la Console considera l'indirizzo IP ricevuto dai fornitori come posizione approssimativa inferita:
+- Posizione approssimativa: **No**, in base al comportamento verificato. WeatherApp non usa GPS o altre fonti per determinare la posizione fisica dell'utente; la città cercata può essere qualunque località e non equivale alla posizione dell'utente. Il solo fatto che un server riceva l'IP per instradamento, sicurezza o log tecnici non trasforma automaticamente l'IP in posizione approssimativa: Google richiede di dichiararlo come posizione quando viene usato per determinarla.
+- Posizione precisa: **No**.
 
-- Raccolto: **Sì**.
-- Condiviso: **No** secondo l'eccezione per fornitori di servizio.
-- Trattamento effimero: **No**, in modo conservativo.
-- Obbligatorio o facoltativo: **Obbligatorio per la comunicazione di rete**.
-- Finalità: **Funzionalità dell'app** e, soltanto se indicato nelle policy del fornitore, **Prevenzione frodi, sicurezza e conformità**.
-
-Non dichiarare posizione precisa: WeatherApp non usa GPS e la città scelta dall'utente non rappresenta necessariamente la posizione fisica dell'utente.
+Se in futuro un fornitore userà l'IP per inferire la posizione fisica, oppure verrà aggiunto il GPS, questa sezione e la privacy policy dovranno essere aggiornate prima di distribuire tale versione.
 
 ### Dati che non risultano raccolti dall'app
 
@@ -53,6 +48,13 @@ Non dichiarare posizione precisa: WeatherApp non usa GPS e la città scelta dall
 - app installate;
 - crash log, diagnostica o analytics;
 - identificatori pubblicitari o persistenti del dispositivo.
+
+## Note interpretative verificate
+
+- La cronologia delle ultime cinque città, trattata esclusivamente sul dispositivo, non è di per sé una raccolta da dichiarare nella scheda Data safety.
+- Il testo della ricerca è invece trasmesso fuori dal dispositivo a Open-Meteo e va dichiarato come **Attività nell'app - Cronologia delle ricerche in-app**.
+- Le coordinate della città selezionata descrivono il luogo richiesto per il meteo, non necessariamente la posizione fisica dell'utente.
+- Non selezionare il badge relativo alla possibilità di richiedere la cancellazione: WeatherApp può cancellare la cronologia locale, ma non controlla i log tecnici conservati autonomamente da tutti i fornitori.
 
 ## Coerenza richiesta
 

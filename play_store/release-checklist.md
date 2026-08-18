@@ -13,8 +13,8 @@
 ## Privacy e licenze
 
 - [x] Informativa completata con identità e contatti.
-- [x] Pagina HTML pronta in `public/privacy.html`.
-- [x] Pagina pubblicata e verificata via HTTPS: `https://weather-app-blond-six-70.vercel.app/privacy.html`.
+- [x] Pagina HTML aggiornata pronta in `play_store/privacy-policy.html`.
+- [ ] Ripubblicare la pagina HTTPS `https://weather-app-blond-six-70.vercel.app/privacy.html`: il testo online non dichiara ancora la cronologia locale delle ultime cinque città.
 - [ ] Inserire lo stesso URL nella Play Console.
 - [x] Accesso a privacy, fonti e licenze reintrodotto sotto l'elenco delle città e verificato sull'emulatore.
 - [ ] Compilare e verificare la dichiarazione Data safety.
@@ -25,7 +25,7 @@
 
 - [x] Icona Play 512 × 512 PNG, massimo 1 MB.
 - [x] Feature graphic 1024 × 500 PNG/JPEG.
-- [x] Quattro screenshot telefono 1080 x 1920 preparati e verificati (rapporto 9:16).
+- [x] Quattro screenshot telefono distinti 1080 x 1920 rigenerati dalla build release e verificati visivamente il 18 agosto 2026 (Pixel 8 mantenuto a 1080 x 2400; ritaglio 9:16 applicato soltanto ai PNG; hash differenti).
 - [x] Descrizione breve e completa.
 - [x] Categoria Meteo e contatti sviluppatore definiti.
 - [x] Dichiarazione annunci prevista: No.
@@ -35,20 +35,22 @@
 
 ## Verifica tecnica
 
-- [x] `flutter analyze` e formattazione — nessun problema sulla build finale 1.0.0+3.
-- [x] `flutter test` — 21 test superati sulla build finale 1.0.0+3.
-- [x] `flutter build appbundle --release` — AAB firmato finale generato.
+- [x] `flutter analyze` e formattazione — nessun problema sulla build finale 1.0.0+4.
+- [x] `flutter test` — 56 test superati sulla candidata 1.0.0+4 il 18 agosto 2026.
+- [x] `flutter build appbundle --release` — AAB firmato finale rigenerato il 18 agosto 2026 dopo l'aggiornamento di privacy e attribuzioni.
 - [x] Firma AAB e certificato upload verificati; certificato pubblico esportato.
 - [x] Target API 36 e allineamento 16 KB verificati sugli artefatti release.
-- [x] APK release x86_64 installato e verificato visivamente sull'emulatore.
+- [x] APK release x86_64 installato e verificato visivamente sull'emulatore, anche a 720 × 1280 con font di sistema al 160%.
+- [x] Layout verificato da test automatici su sei formati di schermo e font da 1x a 2x.
+- [x] Ricerca con suggerimenti, meteo reale e font grandi provati sulla build release.
 - [ ] Installare una build generata da Play Internal Testing su almeno un telefono reale.
-- [ ] Provare ricerca, errori di rete, rotazione e font grandi.
+- [ ] Provare errori di rete e rotazione su telefono reale.
 
 ## Pubblicazione
 
 - [ ] Caricare l'AAB in Internal testing.
 - [ ] Controllare Pre-launch report e App Bundle Explorer.
 - [ ] Correggere eventuali avvisi Play Console.
-- [x] Test chiuso avviato con 12 tester; il 13 agosto 2026 la Console indicava 13 giorni consecutivi, in attesa dello sblocco automatico del quattordicesimo giorno.
-- [x] Note e pacchetto definitivo della versione 1.0.0+3 verificati.
+- [x] Test chiuso completato con 12 tester e accesso alla produzione concesso da Google Play il 18 agosto 2026.
+- [x] Note e pacchetto definitivo della versione 1.0.0+4 verificati.
 - [ ] Promuovere in produzione solo dopo esito positivo dei controlli.

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'screens/weather_screen.dart';
 import 'services/recent_cities_store.dart';
@@ -23,6 +24,13 @@ class WeatherApp extends StatelessWidget {
     return MaterialApp(
       title: 'WeatherApp',
       debugShowCheckedModeBanner: false,
+      locale: const Locale('it'),
+      supportedLocales: const [Locale('it')],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(

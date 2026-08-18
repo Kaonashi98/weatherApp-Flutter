@@ -183,6 +183,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('il tocco che apre il campo non chiude subito la tastiera', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      WeatherApp(recentCitiesRepository: _MemoryRecentCitiesRepository()),
+    );
+
+    final cityInput = find.byType(TextField);
+    await tester.tap(cityInput);
+    await tester.pump();
+    await tester.tapAt(const Offset(8, 8));
+    await tester.pump();
+
+    expect(
+      tester.widget<TextField>(cityInput).focusNode?.hasFocus,
+      isTrue,
+      reason:
+          'un tocco fuori dal campo, prima che la tastiera sia visibile, '
+          'non deve togliere il focus',
+    );
+  });
+
   testWidgets('valida una ricerca vuota o troppo corta', (tester) async {
     await tester.pumpWidget(
       WeatherApp(recentCitiesRepository: _MemoryRecentCitiesRepository()),
@@ -222,6 +249,8 @@ void main() {
     expect(find.text('Privacy, fonti e licenze'), findsOneWidget);
     expect(find.text('Dati trattati'), findsOneWidget);
     expect(find.text('Fonti e licenze'), findsOneWidget);
+    expect(find.text('Informativa privacy'), findsOneWidget);
+    expect(find.text('Open-Meteo'), findsOneWidget);
   });
 
   testWidgets('mostra e cancella le città recenti salvate sul dispositivo', (
