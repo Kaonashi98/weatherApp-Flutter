@@ -14,7 +14,7 @@
 
 - [x] Informativa completata con identità e contatti.
 - [x] Pagina HTML aggiornata pronta in `play_store/privacy-policy.html`.
-- [ ] Ripubblicare `play_store/privacy-policy.html` sulla pagina HTTPS `https://weather-app-blond-six-70.vercel.app/privacy.html` e verificarla in una finestra privata.
+- [x] `play_store/privacy-policy.html` pubblicata sulla pagina HTTPS `https://weather-app-blond-six-70.vercel.app/privacy.html` e verificata online il 22 agosto 2026.
 - [ ] Inserire lo stesso URL nella Play Console.
 - [x] Accesso a privacy, fonti e licenze reintrodotto sotto l'elenco delle città e verificato sull'emulatore.
 - [ ] Compilare e verificare la dichiarazione Data safety.

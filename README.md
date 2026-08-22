@@ -57,6 +57,6 @@ I test coprono i casi di connessione assente, località non trovata, indisponibi
 
 I materiali di lavoro per Google Play sono in `play_store/`. L'accesso a privacy, fonti e licenze è disponibile sotto l'elenco delle città, senza alterare l'interfaccia originale ripristinata.
 
-L'application ID definitivo è `com.kaonashi98.weatherapp`. La chiave privata di caricamento e il file `android/key.properties` sono configurati e ignorati da Git. La privacy policy bilingue aggiornata è pronta in `play_store/privacy-policy.html` e va pubblicata all'indirizzo `https://weather-app-blond-six-70.vercel.app/privacy.html` prima dell'invio a Google Play. Il testo pubblico deve dichiarare Recenti, Preferiti, lingua locale e assenza di sincronizzazione tra dispositivi.
+L'application ID definitivo è `com.kaonashi98.weatherapp`. La chiave privata di caricamento e il file `android/key.properties` sono configurati e ignorati da Git. La privacy policy bilingue aggiornata in `play_store/privacy-policy.html` è pubblicata all'indirizzo `https://weather-app-blond-six-70.vercel.app/privacy.html` e dichiara Recenti, Preferiti, lingua locale e assenza di sincronizzazione tra dispositivi.
 
 Per ogni nuova release su Google Play occorre aumentare il numero di build nel `pubspec.yaml` e generare un nuovo App Bundle firmato. I file di firma privati restano esclusi da Git.

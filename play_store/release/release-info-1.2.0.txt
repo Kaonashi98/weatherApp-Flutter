@@ -31,12 +31,13 @@ Local verification performed on August 22, 2026:
   when the app language changes; legacy text entries are migrated safely
 - four Italian and four English Play screenshots were captured from the
   installed release build and verified visually
+- the bilingual privacy policy was published and verified at the declared
+  HTTPS URL on August 22, 2026
 
 The upload certificate is self-signed, as expected for a Google Play upload
 key. Google Play App Signing applies the distribution signature.
 
-External actions still required:
-- publish the updated bilingual privacy-policy.html at the declared live URL
+External Play Console actions still required:
 - add the English Play Store listing and localized release notes
 - select the intended countries/regions in Play Console
 - complete and verify Data safety, content rating and release checks
