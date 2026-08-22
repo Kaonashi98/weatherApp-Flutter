@@ -173,6 +173,17 @@ const _sample = WeatherViewModel(
   city: 'Roma',
   country: 'Italia',
   locationLabel: 'Roma, Lazio, Italia',
+  savedLocation: SavedLocation(
+    sourceId: 3169070,
+    name: 'Roma',
+    country: 'Italia',
+    admin1: 'Lazio',
+    countryCode: 'IT',
+    latitude: 41.8919,
+    longitude: 12.5113,
+    label: 'Roma, Lazio, Italia',
+    languageCode: 'it',
+  ),
   temperature: 24,
   windSpeed: 9,
   humidity: 52,
@@ -196,17 +207,26 @@ const _sample = WeatherViewModel(
 );
 
 class _MemoryRecentCitiesRepository implements RecentCitiesRepository {
-  List<String> cities = [];
+  List<SavedLocation> cities = [];
 
   @override
   Future<void> clear() async => cities = [];
 
   @override
-  Future<List<String>> load() async => List.of(cities);
+  Future<List<SavedLocation>> load() async => List.of(cities);
 
   @override
-  Future<List<String>> remember(String city) async {
-    cities = [city, ...cities.where((value) => value != city)];
+  Future<List<SavedLocation>> remember(SavedLocation city) async {
+    cities = [
+      city,
+      ...cities.where((value) => value.stableKey != city.stableKey),
+    ];
+    return List.of(cities);
+  }
+
+  @override
+  Future<List<SavedLocation>> replaceAll(List<SavedLocation> values) async {
+    cities = List.of(values);
     return List.of(cities);
   }
 }

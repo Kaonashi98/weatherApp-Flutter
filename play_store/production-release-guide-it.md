@@ -1,4 +1,4 @@
-# Prima pubblicazione in produzione - WeatherApp
+# Primo aggiornamento in produzione - WeatherApp 1.2.0
 
 Stato al 18 agosto 2026: accesso alla produzione concesso. Questa guida separa le operazioni preparatorie dall'invio finale a Google.
 
@@ -16,9 +16,9 @@ Stato al 18 agosto 2026: accesso alla produzione concesso. Questa guida separa l
 2. Se richiesto, scegliere i paesi e le regioni.
 3. Premere **Crea nuova release**.
 4. Confermare Play App Signing con l'opzione consigliata da Google.
-5. Caricare `release/weatherapp-1.0.0+4-release.aab`.
-6. Controllare `versionName 1.0.0`, `versionCode 4` e l'assenza di errori sul pacchetto `com.kaonashi98.weatherapp`.
-7. Incollare le note da `release/release-notes-1.0.0-it.txt`.
+5. Caricare `release/weatherapp-1.2.0+6-release.aab`.
+6. Controllare `versionName 1.2.0`, `versionCode 6` e l'assenza di errori sul pacchetto `com.kaonashi98.weatherapp`.
+7. Incollare le note italiane e inglesi dai file `release/release-notes-1.2.0-*.txt`.
 8. Salvare come bozza e aprire il riepilogo degli errori e avvisi.
 
 ## Fase C - controlli e invio

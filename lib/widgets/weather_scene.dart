@@ -5,20 +5,32 @@ import 'package:flutter/material.dart';
 import '../models/weather_models.dart';
 
 class WeatherScene extends StatelessWidget {
-  const WeatherScene({super.key, required this.theme, this.orbTop = 0.07});
+  const WeatherScene({
+    super.key,
+    required this.theme,
+    this.orbTop = 0.07,
+    this.animationsEnabled = true,
+    this.isDaylight,
+    this.cloudCover = 0,
+  });
 
   final WeatherTheme theme;
   final double orbTop;
+  final bool animationsEnabled;
+  final bool? isDaylight;
+  final int cloudCover;
 
   static const _assetBase = 'assets/condizioni_atmosferiche';
 
   @override
   Widget build(BuildContext context) {
-    final spec = _ThemeSpec.fromTheme(theme);
     final isNight =
         theme == WeatherTheme.night ||
         theme == WeatherTheme.partlyCloudyNight ||
-        theme == WeatherTheme.cloudyNight;
+        theme == WeatherTheme.cloudyNight ||
+        theme == WeatherTheme.sunsetGlow;
+    final daylight = isDaylight ?? !isNight;
+    final spec = _ThemeSpec.fromTheme(theme, isDaylight: daylight);
     final showSun =
         theme == WeatherTheme.sunny ||
         theme == WeatherTheme.partlyCloudy ||
@@ -28,15 +40,16 @@ class WeatherScene extends StatelessWidget {
     final showStars =
         theme == WeatherTheme.night ||
         theme == WeatherTheme.partlyCloudyNight ||
-        theme == WeatherTheme.cloudyNight;
-    final clouds = _CloudBank.forTheme(theme);
+        theme == WeatherTheme.cloudyNight ||
+        theme == WeatherTheme.sunsetGlow;
+    final clouds = _CloudBank.forTheme(theme, cloudCover: cloudCover);
 
     final media = MediaQuery.of(context);
-    final minOrbTop = media.padding.top + (showSun ? 8 : 28);
-    final orbTopPx = max(
-      minOrbTop,
-      media.size.height * orbTop - (showSun ? 20 : 0),
-    );
+    final compactNight = showMoon && media.size.width <= 620;
+    final minOrbTop = media.padding.top + (showSun ? 8 : 12);
+    final orbTopPx = compactNight
+        ? max(6.0, media.padding.top - 10)
+        : max(minOrbTop, media.size.height * orbTop - (showSun ? 20 : 0));
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 650),
@@ -48,58 +61,75 @@ class WeatherScene extends StatelessWidget {
           colors: spec.gradient,
         ),
       ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (spec.backgroundAsset != null)
-            AnimatedOpacity(
-              duration: const Duration(milliseconds: 650),
-              opacity: spec.assetOpacity,
-              child: Image.asset(
-                '$_assetBase/${spec.backgroundAsset}',
-                fit: BoxFit.cover,
-                color: spec.tint,
-                colorBlendMode: spec.tint == null
-                    ? BlendMode.srcOver
-                    : BlendMode.modulate,
+      child: TickerMode(
+        key: const ValueKey('scene-animation-ticker-mode'),
+        enabled: animationsEnabled,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (spec.backgroundAsset != null)
+              AnimatedOpacity(
+                duration: const Duration(milliseconds: 650),
+                opacity: spec.assetOpacity,
+                child: Image.asset(
+                  '$_assetBase/${spec.backgroundAsset}',
+                  fit: BoxFit.cover,
+                  color: spec.tint,
+                  colorBlendMode: spec.tint == null
+                      ? BlendMode.srcOver
+                      : BlendMode.modulate,
+                ),
               ),
-            ),
-          if (showStars)
-            _StarsLayer(
-              key: ValueKey('stars-$theme'),
-              dense: theme == WeatherTheme.night,
-              dim: theme != WeatherTheme.night,
-            ),
-          if (showSun || showMoon)
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 650),
-              right: showSun ? -64 : 18,
-              top: orbTopPx,
-              child: _CelestialOrb(
-                key: ValueKey(showMoon ? 'moon' : 'sun'),
-                asset: showMoon ? 'luna.png' : 'sole_senzasfondo.png',
-                glowColor: showMoon
-                    ? Colors.white
-                    : theme == WeatherTheme.sunrise ||
-                          theme == WeatherTheme.sunset
-                    ? const Color(0xFFFFB74D)
-                    : const Color(0xFFFFE082),
-                showRays: showSun,
-                warmRays:
-                    theme == WeatherTheme.sunrise ||
-                    theme == WeatherTheme.sunset,
+            if (showStars)
+              _StarsLayer(
+                key: ValueKey('stars-$theme'),
+                dense: theme == WeatherTheme.night,
+                dim:
+                    theme != WeatherTheme.night &&
+                    theme != WeatherTheme.sunsetGlow,
               ),
+            if (theme == WeatherTheme.night || theme == WeatherTheme.sunsetGlow)
+              _TwinklingStarsLayer(
+                intensity: theme == WeatherTheme.sunsetGlow ? .56 : 1,
+              ),
+            if (showMoon) const _MoonlightHaze(),
+            if (showSun || showMoon)
+              AnimatedPositioned(
+                key: ValueKey(showMoon ? 'moon-position' : 'sun-position'),
+                duration: const Duration(milliseconds: 650),
+                right: showSun ? -64 : (compactNight ? 72 : 18),
+                top: orbTopPx,
+                child: _CelestialOrb(
+                  key: ValueKey(showMoon ? 'moon' : 'sun'),
+                  asset: showMoon ? 'luna.png' : 'sole_senzasfondo.png',
+                  glowColor: showMoon
+                      ? Colors.white
+                      : theme == WeatherTheme.sunrise ||
+                            theme == WeatherTheme.sunset
+                      ? const Color(0xFFFFB74D)
+                      : const Color(0xFFFFE082),
+                  showRays: showSun,
+                  warmRays:
+                      theme == WeatherTheme.sunrise ||
+                      theme == WeatherTheme.sunset,
+                ),
+              ),
+            if (clouds != null)
+              _DriftingCloudsLayer(
+                key: ValueKey('clouds-$theme'),
+                bank: clouds,
+              ),
+            if (theme == WeatherTheme.rainy) const _RainLayer(),
+            if (theme == WeatherTheme.stormy) const _RainLayer(heavy: true),
+            if (theme == WeatherTheme.snowy) const _SnowLayer(),
+            if (theme == WeatherTheme.foggy || theme == WeatherTheme.snowy)
+              _FogLayer(heavy: theme == WeatherTheme.foggy),
+            if (theme == WeatherTheme.stormy) const _LightningLayer(),
+            Container(
+              color: Colors.black.withValues(alpha: spec.overlayOpacity),
             ),
-          if (clouds != null)
-            _DriftingCloudsLayer(key: ValueKey('clouds-$theme'), bank: clouds),
-          if (theme == WeatherTheme.rainy) const _RainLayer(),
-          if (theme == WeatherTheme.stormy) const _RainLayer(heavy: true),
-          if (theme == WeatherTheme.snowy) const _SnowLayer(),
-          if (theme == WeatherTheme.foggy || theme == WeatherTheme.snowy)
-            _FogLayer(heavy: theme == WeatherTheme.foggy),
-          if (theme == WeatherTheme.stormy) const _LightningLayer(),
-          Container(color: Colors.black.withValues(alpha: spec.overlayOpacity)),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -120,7 +150,7 @@ class _ThemeSpec {
   final double overlayOpacity;
   final Color? tint;
 
-  factory _ThemeSpec.fromTheme(WeatherTheme theme) {
+  factory _ThemeSpec.fromTheme(WeatherTheme theme, {required bool isDaylight}) {
     switch (theme) {
       case WeatherTheme.sunny:
         return const _ThemeSpec(
@@ -144,18 +174,22 @@ class _ThemeSpec {
           overlayOpacity: 0.02,
         );
       case WeatherTheme.rainy:
-        return const _ThemeSpec(
-          gradient: [Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF075985)],
+        return _ThemeSpec(
+          gradient: isDaylight
+              ? const [Color(0xFF52677C), Color(0xFF315B77), Color(0xFF174B66)]
+              : const [Color(0xFF050B18), Color(0xFF122847), Color(0xFF103D52)],
           backgroundAsset: 'pioggia.png',
           assetOpacity: 1,
-          overlayOpacity: 0.04,
+          overlayOpacity: isDaylight ? 0.02 : 0.12,
         );
       case WeatherTheme.snowy:
-        return const _ThemeSpec(
-          gradient: [Color(0xFFC7D2FE), Color(0xFFE0F2FE), Color(0xFFF8FAFC)],
+        return _ThemeSpec(
+          gradient: isDaylight
+              ? const [Color(0xFFC7D2FE), Color(0xFFE0F2FE), Color(0xFFF8FAFC)]
+              : const [Color(0xFF111827), Color(0xFF334155), Color(0xFF94A3B8)],
           backgroundAsset: 'neve.png',
-          assetOpacity: 0.72,
-          overlayOpacity: 0,
+          assetOpacity: isDaylight ? 0.72 : 0.58,
+          overlayOpacity: isDaylight ? 0 : 0.12,
         );
       case WeatherTheme.stormy:
         return const _ThemeSpec(
@@ -165,11 +199,13 @@ class _ThemeSpec {
           overlayOpacity: 0.12,
         );
       case WeatherTheme.foggy:
-        return const _ThemeSpec(
-          gradient: [Color(0xFF64748B), Color(0xFFCBD5E1), Color(0xFFF1F5F9)],
+        return _ThemeSpec(
+          gradient: isDaylight
+              ? const [Color(0xFF64748B), Color(0xFFCBD5E1), Color(0xFFF1F5F9)]
+              : const [Color(0xFF0F172A), Color(0xFF334155), Color(0xFF64748B)],
           backgroundAsset: 'nebbia.png',
-          assetOpacity: 0.74,
-          overlayOpacity: 0.03,
+          assetOpacity: isDaylight ? 0.74 : 0.58,
+          overlayOpacity: isDaylight ? 0.03 : 0.14,
         );
       case WeatherTheme.sunrise:
         return const _ThemeSpec(
@@ -184,7 +220,6 @@ class _ThemeSpec {
           overlayOpacity: 0,
         );
       case WeatherTheme.sunset:
-      case WeatherTheme.sunsetGlow:
         return const _ThemeSpec(
           gradient: [
             Color(0xFF2D1B55),
@@ -196,12 +231,29 @@ class _ThemeSpec {
           assetOpacity: 0.88,
           overlayOpacity: 0.04,
         );
+      case WeatherTheme.sunsetGlow:
+        return const _ThemeSpec(
+          gradient: [
+            Color(0xFF01040E),
+            Color(0xFF09152F),
+            Color(0xFF241B46),
+            Color(0xFF71354F),
+          ],
+          backgroundAsset: 'cielo_tramonto.png',
+          assetOpacity: 0.38,
+          overlayOpacity: 0.05,
+        );
       case WeatherTheme.night:
         return const _ThemeSpec(
-          gradient: [Color(0xFF020617), Color(0xFF0B1224), Color(0xFF1E1B4B)],
+          gradient: [
+            Color(0xFF01040E),
+            Color(0xFF07152D),
+            Color(0xFF172554),
+            Color(0xFF24205B),
+          ],
           backgroundAsset: 'cielo_stellato.png',
-          assetOpacity: 0.32,
-          overlayOpacity: 0.04,
+          assetOpacity: 0.5,
+          overlayOpacity: 0.01,
         );
       case WeatherTheme.partlyCloudyNight:
       case WeatherTheme.cloudyNight:
@@ -242,10 +294,19 @@ class _CelestialOrb extends StatefulWidget {
 
 class _CelestialOrbState extends State<_CelestialOrb>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: Duration(seconds: widget.showRays ? 36 : 14),
-  )..repeat();
+  late final AnimationController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 36),
+    );
+    // La luna non cambia aspetto: lasciarla senza ticker evita ridisegni
+    // continui nella scena notturna.
+    if (widget.showRays) _controller.repeat();
+  }
 
   @override
   void dispose() {
@@ -255,51 +316,86 @@ class _CelestialOrbState extends State<_CelestialOrb>
 
   @override
   Widget build(BuildContext context) {
-    final size = widget.showRays ? 280.0 : 118.0;
+    final compactMoon =
+        !widget.showRays && MediaQuery.sizeOf(context).width <= 620;
+    final size = widget.showRays ? 280.0 : (compactMoon ? 104.0 : 118.0);
+    final orb = _buildOrb(size, .82);
     return IgnorePointer(
       child: SizedBox(
         width: size,
         height: size,
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (_, __) {
-            final t = _controller.value;
-            final pulse = 0.72 + 0.28 * (0.5 + 0.5 * sin(t * pi * 2 * 3));
-            return Stack(
-              alignment: Alignment.center,
-              children: [
-                if (widget.showRays)
-                  CustomPaint(
-                    size: Size.square(size),
-                    painter: _SunRaysPainter(
-                      rotation: t * 2 * pi,
-                      pulse: pulse,
-                      warm: widget.warmRays,
-                    ),
-                  ),
-                Container(
-                  width: widget.showRays ? 168 : 96,
-                  height: widget.showRays ? 168 : 96,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: widget.glowColor.withValues(
-                          alpha: widget.showRays ? 0.22 + 0.16 * pulse : 0.14,
-                        ),
-                        blurRadius: widget.showRays ? 28 + 12 * pulse : 18,
-                        spreadRadius: widget.showRays ? 6 + 4 * pulse : 2,
-                      ),
-                    ],
-                  ),
-                  child: Image.asset(
-                    'assets/condizioni_atmosferiche/${widget.asset}',
-                    fit: BoxFit.contain,
-                  ),
+        child: widget.showRays
+            ? AnimatedBuilder(
+                animation: _controller,
+                builder: (_, __) {
+                  final t = _controller.value;
+                  final pulse = 0.72 + 0.28 * (0.5 + 0.5 * sin(t * pi * 2 * 3));
+                  return _buildOrb(size, pulse, rotation: t * 2 * pi);
+                },
+              )
+            : orb,
+      ),
+    );
+  }
+
+  Widget _buildOrb(double size, double pulse, {double rotation = 0}) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        if (widget.showRays)
+          CustomPaint(
+            size: Size.square(size),
+            painter: _SunRaysPainter(
+              rotation: rotation,
+              pulse: pulse,
+              warm: widget.warmRays,
+            ),
+          ),
+        Container(
+          width: widget.showRays ? 168 : size * .82,
+          height: widget.showRays ? 168 : size * .82,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color: widget.glowColor.withValues(
+                  alpha: widget.showRays ? 0.22 + 0.16 * pulse : 0.24,
                 ),
+                blurRadius: widget.showRays ? 28 + 12 * pulse : 28,
+                spreadRadius: widget.showRays ? 6 + 4 * pulse : 5,
+              ),
+            ],
+          ),
+          child: Image.asset(
+            'assets/condizioni_atmosferiche/${widget.asset}',
+            fit: BoxFit.contain,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _MoonlightHaze extends StatelessWidget {
+  const _MoonlightHaze();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(.46, -.92),
+              radius: .72,
+              colors: [
+                const Color(0xFFBFDBFE).withValues(alpha: .18),
+                const Color(0xFF60A5FA).withValues(alpha: .055),
+                Colors.transparent,
               ],
-            );
-          },
+              stops: const [0, .38, 1],
+            ),
+          ),
         ),
       ),
     );
@@ -366,8 +462,22 @@ class _CloudBank {
   final Color color;
   final bool night;
 
-  static _CloudBank? forTheme(WeatherTheme theme) {
+  static _CloudBank? forTheme(WeatherTheme theme, {required int cloudCover}) {
     switch (theme) {
+      case WeatherTheme.sunrise:
+      case WeatherTheme.sunset:
+      case WeatherTheme.sunsetGlow:
+        if (cloudCover <= 15) return null;
+        final coverage = (cloudCover.clamp(16, 100) / 100).toDouble();
+        return _CloudBank(
+          count: 2 + (coverage * 5).round(),
+          opacity: 0.2 + coverage * 0.22,
+          speed: 0.2,
+          color: theme == WeatherTheme.sunrise
+              ? const Color(0xFFFFE4D6)
+              : const Color(0xFFE9D5FF),
+          night: theme == WeatherTheme.sunsetGlow,
+        );
       case WeatherTheme.partlyCloudy:
         return const _CloudBank(
           count: 5,
@@ -670,13 +780,16 @@ class _RainLayerState extends State<_RainLayer>
   void initState() {
     super.initState();
     final random = Random(7);
-    final streakCount = widget.heavy ? 150 : 112;
+    // L'immagine di fondo contiene già una trama di pioggia: un numero più
+    // contenuto di elementi animati mantiene la profondità senza saturare la
+    // GPU durante lo scroll dei pannelli traslucidi.
+    final streakCount = widget.heavy ? 96 : 68;
     _streaks = List.generate(
       streakCount,
       (_) => _RainStreak.generate(random, heavy: widget.heavy),
     );
     _splashes = List.generate(
-      widget.heavy ? 26 : 16,
+      widget.heavy ? 14 : 8,
       (_) => _RainSplash.generate(random, heavy: widget.heavy),
     );
     _controller = AnimationController(
@@ -694,14 +807,25 @@ class _RainLayerState extends State<_RainLayer>
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (_, __) => CustomPaint(
-          painter: _RainPainter(
-            progress: _controller.value,
-            streaks: _streaks,
-            splashes: _splashes,
-          ),
+      child: RepaintBoundary(
+        key: const ValueKey('rain-repaint-boundary'),
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (_, __) {
+            // La pioggia resta fluida a 30 fps, mentre scroll e interfaccia
+            // possono usare tutti i frame disponibili del display.
+            final rainFramesPerCycle = widget.heavy ? 36 : 45;
+            final progress =
+                (_controller.value * rainFramesPerCycle).floor() /
+                rainFramesPerCycle;
+            return CustomPaint(
+              painter: _RainPainter(
+                progress: progress,
+                streaks: _streaks,
+                splashes: _splashes,
+              ),
+            );
+          },
         ),
       ),
     );
@@ -726,8 +850,7 @@ class _RainPainter extends CustomPainter {
     final travel = size.height + 90;
     final farPaint = Paint()
       ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4);
+      ..style = PaintingStyle.stroke;
     final nearPaint = Paint()
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke;
@@ -744,8 +867,12 @@ class _RainPainter extends CustomPainter {
       final end = Offset(x + length * streak.slant, y + length);
       final paint = streak.opacity < 0.12 ? farPaint : nearPaint;
       paint
-        ..color = const Color(0xFFE8F1FA).withValues(alpha: streak.opacity)
-        ..strokeWidth = streak.width;
+        ..color = const Color(0xFFE8F1FA).withValues(
+          alpha: streak.opacity < 0.12 ? streak.opacity * 0.78 : streak.opacity,
+        )
+        ..strokeWidth = streak.opacity < 0.12
+            ? streak.width * 0.82
+            : streak.width;
       canvas.drawLine(start, end, paint);
     }
 
@@ -1028,25 +1155,25 @@ class _StarsLayer extends StatefulWidget {
   State<_StarsLayer> createState() => _StarsLayerState();
 }
 
-class _StarsLayerState extends State<_StarsLayer>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 12),
-  )..repeat();
+class _StarsLayerState extends State<_StarsLayer> {
   late final List<_Star> _stars;
 
   @override
   void initState() {
     super.initState();
     final random = Random(42);
-    final count = widget.dense ? 86 : 28;
-    _stars = List.generate(count, (_) {
+    final count = widget.dense ? 112 : 36;
+    _stars = List.generate(count, (index) {
       final magnitude = pow(random.nextDouble(), 2.1).toDouble();
+      // Una parte delle stelle resta nella fascia superiore non coperta dal
+      // pannello meteo; le altre danno profondità al resto del cielo.
+      final topBand = index < (widget.dense ? 42 : 12);
       return _Star(
         x: random.nextDouble(),
-        y: 0.08 + random.nextDouble() * 0.62,
-        radius: 0.35 + magnitude * 1.45,
+        y: topBand
+            ? 0.012 + random.nextDouble() * 0.075
+            : 0.07 + random.nextDouble() * 0.62,
+        radius: 0.42 + magnitude * 1.62,
         phase: random.nextDouble(),
         speed: 0.35 + random.nextDouble() * 1.8,
         speedB: 0.7 + random.nextDouble() * 2.4,
@@ -1055,6 +1182,34 @@ class _StarsLayerState extends State<_StarsLayer>
       );
     });
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          painter: _StarsPainter(progress: .37, stars: _stars, dim: widget.dim),
+        ),
+      ),
+    );
+  }
+}
+
+class _TwinklingStarsLayer extends StatefulWidget {
+  const _TwinklingStarsLayer({this.intensity = 1});
+
+  final double intensity;
+
+  @override
+  State<_TwinklingStarsLayer> createState() => _TwinklingStarsLayerState();
+}
+
+class _TwinklingStarsLayerState extends State<_TwinklingStarsLayer>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+  )..repeat();
 
   @override
   void dispose() {
@@ -1066,19 +1221,94 @@ class _StarsLayerState extends State<_StarsLayer>
   Widget build(BuildContext context) {
     return IgnorePointer(
       child: RepaintBoundary(
+        key: const ValueKey('twinkling-stars-repaint-boundary'),
         child: AnimatedBuilder(
           animation: _controller,
-          builder: (_, __) => CustomPaint(
-            painter: _StarsPainter(
-              progress: _controller.value,
-              stars: _stars,
-              dim: widget.dim,
-            ),
-          ),
+          builder: (_, __) {
+            // Dieci fasi al secondo sono sufficienti per una variazione lenta
+            // della luce e riducono i ridisegni rispetto ai 60 fps del display.
+            final progress = (_controller.value * 80).floor() / 80;
+            return CustomPaint(
+              key: const ValueKey('twinkling-stars-layer'),
+              painter: _TwinklingStarsPainter(
+                progress,
+                intensity: widget.intensity,
+              ),
+            );
+          },
         ),
       ),
     );
   }
+}
+
+class _TwinklingStarsPainter extends CustomPainter {
+  const _TwinklingStarsPainter(this.progress, {required this.intensity});
+
+  final double progress;
+  final double intensity;
+
+  static const _stars = [
+    (x: .145, y: .054, phase: .02, size: 1.0, warm: .18),
+    (x: .705, y: .041, phase: .38, size: .92, warm: .72),
+    (x: .765, y: .062, phase: .71, size: .78, warm: .42),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final fill = Paint()..style = PaintingStyle.fill;
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+
+    for (final star in _stars) {
+      final waveA = .5 + .5 * sin((progress + star.phase) * pi * 2);
+      final waveB =
+          .5 + .5 * sin((progress * 1.73 + star.phase * 2.1) * pi * 2);
+      final brightness = (.16 + .84 * (waveA * .72 + waveB * .28)).clamp(
+        0.0,
+        1.0,
+      );
+      final center = Offset(star.x * size.width, star.y * size.height);
+      final color = Color.lerp(
+        const Color(0xFFDCEBFF),
+        const Color(0xFFFFF1D6),
+        star.warm,
+      )!;
+
+      fill.color = color.withValues(
+        alpha: (.055 + brightness * .10) * intensity,
+      );
+      canvas.drawCircle(center, (5.2 + brightness * 3.0) * star.size, fill);
+      fill.color = color.withValues(
+        alpha: (.22 + brightness * .68) * intensity,
+      );
+      canvas.drawCircle(center, (.9 + brightness * 1.05) * star.size, fill);
+
+      if (brightness < .48) continue;
+      final flare = ((brightness - .48) / .52).clamp(0.0, 1.0);
+      final vertical = (3.8 + flare * 6.5) * star.size;
+      final horizontal = vertical * .68;
+      stroke
+        ..strokeWidth = .55 + flare * .35
+        ..color = color.withValues(alpha: (.16 + flare * .56) * intensity);
+      canvas.drawLine(
+        Offset(center.dx, center.dy - vertical),
+        Offset(center.dx, center.dy + vertical),
+        stroke,
+      );
+      canvas.drawLine(
+        Offset(center.dx - horizontal, center.dy),
+        Offset(center.dx + horizontal, center.dy),
+        stroke,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _TwinklingStarsPainter oldDelegate) =>
+      oldDelegate.progress != progress || oldDelegate.intensity != intensity;
 }
 
 class _Star {

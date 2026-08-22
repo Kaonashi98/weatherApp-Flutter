@@ -6,7 +6,7 @@ WeatherApp
 
 ## Descrizione breve
 
-Meteo attuale, ora locale ed eventi di sole e luna per ogni città.
+Meteo attuale, previsioni 24 ore e 7 giorni, preferiti e ora locale.
 
 ## Descrizione completa
 
@@ -15,9 +15,12 @@ WeatherApp ti permette di controllare rapidamente le condizioni meteorologiche a
 Cerca una località oppure seleziona una delle città suggerite per visualizzare:
 
 - temperatura attuale;
+- previsioni orarie per le prossime 24 ore;
+- previsioni per i prossimi 7 giorni;
 - umidità, vento e copertura nuvolosa;
 - descrizione delle condizioni meteo;
 - accesso rapido alle ultime cinque località cercate, salvate soltanto sul dispositivo;
+- città preferite salvate soltanto sul dispositivo;
 - ora locale e orario dell'ultimo aggiornamento;
 - alba, tramonto, sorgere e tramontare della luna, quando disponibili;
 - sfondi e animazioni coerenti con il meteo e il momento della giornata.

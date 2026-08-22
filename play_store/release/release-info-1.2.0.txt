@@ -1,0 +1,43 @@
+WeatherApp Android release candidate
+
+Version name: 1.2.0
+Version code: 6
+Application ID: com.kaonashi98.weatherapp
+Compile SDK: 36
+Target SDK: 36
+Minimum SDK: 24
+Permissions: android.permission.INTERNET
+
+App Bundle:
+play_store/release/weatherapp-1.2.0+6-release.aab
+
+SHA-256:
+707A491AB80365157B13FA9723BC8E57865CD613C0B8FAF2F13E9C31F15AAF2A
+
+File size: 73,761,961 bytes
+
+Local verification performed on August 22, 2026:
+- dart format completed
+- flutter analyze: no issues
+- flutter test: 80 tests passed
+- Android lintRelease: no issues found
+- flutter build appbundle --release: completed
+- jarsigner: jar verified
+- upload certificate SHA-256 matches weatherapp-upload-certificate.pem
+- bundletool manifest dump: package/version/SDK/permission values confirmed
+- bundletool config: 16 KB native-library page alignment confirmed
+- cloud backup and device-to-device transfer of app data are excluded
+- recent searches and favorites keep a stable GeoNames ID and are relocalized
+  when the app language changes; legacy text entries are migrated safely
+- four Italian and four English Play screenshots were captured from the
+  installed release build and verified visually
+
+The upload certificate is self-signed, as expected for a Google Play upload
+key. Google Play App Signing applies the distribution signature.
+
+External actions still required:
+- publish the updated bilingual privacy-policy.html at the declared live URL
+- add the English Play Store listing and localized release notes
+- select the intended countries/regions in Play Console
+- complete and verify Data safety, content rating and release checks
+- upload this AAB to the selected Play track and review the Pre-launch report

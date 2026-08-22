@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show Offset, Size;
 
 import 'package:flutter/material.dart'
@@ -5,6 +6,7 @@ import 'package:flutter/material.dart'
         Color,
         EditableText,
         EditableTextState,
+        Locale,
         Text,
         TextButton,
         TextField,
@@ -12,10 +14,93 @@ import 'package:flutter/material.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weather_app_flutter/main.dart';
 import 'package:weather_app_flutter/models/weather_models.dart';
+import 'package:weather_app_flutter/services/app_language_store.dart';
 import 'package:weather_app_flutter/services/recent_cities_store.dart';
 import 'package:weather_app_flutter/services/weather_service.dart';
 
 void main() {
+  testWidgets('segue la lingua inglese del telefono con fallback globale', (
+    tester,
+  ) async {
+    tester.binding.platformDispatcher.localeTestValue = const Locale(
+      'zh',
+      'CN',
+    );
+    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    await tester.pumpWidget(
+      WeatherApp(
+        initialLanguageMode: AppLanguageMode.system,
+        appLanguageRepository: _MemoryAppLanguageRepository(
+          AppLanguageMode.system,
+        ),
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+      ),
+    );
+    await tester.pump();
+
+    expect(find.text('Check the current weather in your city'), findsOneWidget);
+    expect(find.text('Search'), findsWidgets);
+  });
+
+  testWidgets('cambia lingua dalle impostazioni e salva la scelta', (
+    tester,
+  ) async {
+    final languageRepository = _MemoryAppLanguageRepository(
+      AppLanguageMode.italian,
+    );
+    await tester.pumpWidget(
+      WeatherApp(
+        initialLanguageMode: AppLanguageMode.italian,
+        appLanguageRepository: languageRepository,
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byKey(const ValueKey('settings-button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Impostazioni'), findsOneWidget);
+    expect(find.text('Sistema'), findsOneWidget);
+    expect(find.text('Italiano'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
+
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Check the current weather in your city'), findsOneWidget);
+    expect(languageRepository.mode, AppLanguageMode.english);
+  });
+
+  testWidgets('traduce le città recenti quando cambia la lingua', (
+    tester,
+  ) async {
+    final recent = _MemoryRecentCitiesRepository(['Milano, Lombardia, Italia']);
+    final service = _LocalizedSavedLocationsWeatherService();
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      WeatherApp(
+        initialLanguageMode: AppLanguageMode.italian,
+        appLanguageRepository: _MemoryAppLanguageRepository(
+          AppLanguageMode.italian,
+        ),
+        recentCitiesRepository: recent,
+        weatherService: service,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Milano, Lombardia, Italia'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('settings-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Milano, Lombardia, Italia'), findsNothing);
+    expect(find.text('Milan, Lombardy, Italy'), findsOneWidget);
+    expect(recent.cities.single.languageCode, 'en');
+    expect(recent.cities.single.sourceId, 1);
+  });
+
   testWidgets('mostra la schermata meteo iniziale', (tester) async {
     await tester.pumpWidget(
       WeatherApp(recentCitiesRepository: _MemoryRecentCitiesRepository()),
@@ -120,6 +205,42 @@ void main() {
     expect(suggestionsRect.height, greaterThan(100));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'il caricamento non va in overflow mentre la tastiera si chiude',
+    (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 24);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.view.resetViewInsets);
+
+      await tester.pumpWidget(
+        WeatherApp(
+          recentCitiesRepository: _MemoryRecentCitiesRepository(),
+          weatherService: _DelayedSuggestionWeatherService(),
+        ),
+      );
+
+      await tester.enterText(find.byType(TextField), 'Bisceglie');
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      await tester.tap(find.text('Bisceglie').last);
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byKey(const ValueKey('loading')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('compact-loading-weather')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('permette di cancellare il testo e chiudere la tastiera', (
     tester,
@@ -305,21 +426,60 @@ void main() {
 
 class _MemoryRecentCitiesRepository implements RecentCitiesRepository {
   _MemoryRecentCitiesRepository([List<String>? initial])
-    : cities = List.of(initial ?? []);
+    : cities = (initial ?? [])
+          .asMap()
+          .entries
+          .map((entry) => _saved(entry.value, entry.key))
+          .toList();
 
-  List<String> cities;
+  List<SavedLocation> cities;
 
   @override
   Future<void> clear() async => cities = [];
 
   @override
-  Future<List<String>> load() async => List.of(cities);
+  Future<List<SavedLocation>> load() async => List.of(cities);
 
   @override
-  Future<List<String>> remember(String city) async {
-    cities = [city, ...cities.where((value) => value != city)];
+  Future<List<SavedLocation>> remember(SavedLocation city) async {
+    cities = [
+      city,
+      ...cities.where((value) => value.stableKey != city.stableKey),
+    ];
     return List.of(cities);
   }
+
+  @override
+  Future<List<SavedLocation>> replaceAll(List<SavedLocation> values) async {
+    cities = List.of(values);
+    return List.of(cities);
+  }
+
+  static SavedLocation _saved(String label, int index) {
+    final legacy = SavedLocation.legacy(label);
+    return SavedLocation(
+      sourceId: index + 1,
+      name: legacy.name,
+      country: legacy.country,
+      admin1: legacy.admin1,
+      latitude: 0,
+      longitude: 0,
+      label: label,
+      languageCode: 'it',
+    );
+  }
+}
+
+class _MemoryAppLanguageRepository implements AppLanguageRepository {
+  _MemoryAppLanguageRepository(this.mode);
+
+  AppLanguageMode mode;
+
+  @override
+  Future<AppLanguageMode> load() async => mode;
+
+  @override
+  Future<void> save(AppLanguageMode mode) async => this.mode = mode;
 }
 
 class _SuggestionWeatherService extends WeatherService {
@@ -381,4 +541,37 @@ class _SuggestionWeatherService extends WeatherService {
       label: 'Bari, BA, Puglia, Italia',
     ),
   ];
+}
+
+class _LocalizedSavedLocationsWeatherService extends WeatherService {
+  String languageCode = 'it';
+
+  @override
+  void setLanguageCode(String languageCode) {
+    this.languageCode = languageCode;
+  }
+
+  @override
+  Future<SavedLocation> localizeSavedLocation(SavedLocation location) async {
+    final english = languageCode == 'en';
+    return SavedLocation(
+      sourceId: location.sourceId,
+      name: english ? 'Milan' : 'Milano',
+      country: english ? 'Italy' : 'Italia',
+      admin1: english ? 'Lombardy' : 'Lombardia',
+      countryCode: 'IT',
+      latitude: 45.4642,
+      longitude: 9.19,
+      label: english ? 'Milan, Lombardy, Italy' : 'Milano, Lombardia, Italia',
+      languageCode: languageCode,
+    );
+  }
+}
+
+class _DelayedSuggestionWeatherService extends _SuggestionWeatherService {
+  final Completer<WeatherViewModel> _weather = Completer<WeatherViewModel>();
+
+  @override
+  Future<WeatherViewModel> getWeatherForSuggestion(CitySuggestion suggestion) =>
+      _weather.future;
 }

@@ -1,7 +1,7 @@
 name: weather_app_flutter
 description: "WeatherApp mobile: app meteo Flutter per Android."
 publish_to: 'none'
-version: 1.0.0+4
+version: 1.2.0+6
 
 environment:
   sdk: ^3.12.2

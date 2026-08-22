@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:weather_app_flutter/main.dart';
+import 'package:weather_app_flutter/models/weather_models.dart';
 import 'package:weather_app_flutter/services/recent_cities_store.dart';
 
 /// Combinazioni di schermo e dimensione dei caratteri che l'app deve gestire
@@ -63,7 +64,13 @@ void main() {
         }
 
         final screen = Rect.fromLTWH(0, 0, size.width, size.height);
-        for (final label in const ['RECENTI', 'Roma', 'Singapore']) {
+        for (final label in const [
+          'RECENTI',
+          'Roma',
+          'Singapore',
+          'Sydney',
+          'San Francisco',
+        ]) {
           final target = find.text(label, skipOffstage: false);
           expect(target, findsOneWidget, reason: 'manca "$label"');
           await tester.ensureVisible(target);
@@ -123,19 +130,46 @@ void main() {
 
 class _MemoryRecentCitiesRepository implements RecentCitiesRepository {
   _MemoryRecentCitiesRepository([List<String>? initial])
-    : cities = List.of(initial ?? []);
+    : cities = (initial ?? [])
+          .asMap()
+          .entries
+          .map((entry) => _saved(entry.value, entry.key))
+          .toList();
 
-  List<String> cities;
+  List<SavedLocation> cities;
 
   @override
   Future<void> clear() async => cities = [];
 
   @override
-  Future<List<String>> load() async => List.of(cities);
+  Future<List<SavedLocation>> load() async => List.of(cities);
 
   @override
-  Future<List<String>> remember(String city) async {
-    cities = [city, ...cities.where((value) => value != city)];
+  Future<List<SavedLocation>> remember(SavedLocation city) async {
+    cities = [
+      city,
+      ...cities.where((value) => value.stableKey != city.stableKey),
+    ];
     return List.of(cities);
+  }
+
+  @override
+  Future<List<SavedLocation>> replaceAll(List<SavedLocation> values) async {
+    cities = List.of(values);
+    return List.of(cities);
+  }
+
+  static SavedLocation _saved(String label, int index) {
+    final legacy = SavedLocation.legacy(label);
+    return SavedLocation(
+      sourceId: index + 1,
+      name: legacy.name,
+      country: legacy.country,
+      admin1: legacy.admin1,
+      latitude: 0,
+      longitude: 0,
+      label: label,
+      languageCode: 'it',
+    );
   }
 }

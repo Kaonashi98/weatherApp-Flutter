@@ -1,6 +1,6 @@
-# Compilazione Data safety - WeatherApp 1.0.0
+# Compilazione Data safety - WeatherApp 1.2.0
 
-Questa scheda descrive la versione `1.0.0+4` verificata il 18 agosto 2026. Le indicazioni sono state ricontrollate nello stesso giorno sulla guida ufficiale Google Play relativa alla sezione Sicurezza dei dati. Ricontrollare comunque le domande mostrate dalla Play Console prima dell'invio, perché Google può aggiornarne la formulazione.
+Questa scheda descrive la versione `1.2.0+6` verificata il 22 agosto 2026. Le indicazioni sono state ricontrollate sulla guida ufficiale Google Play relativa alla sezione Sicurezza dei dati. Ricontrollare comunque le domande mostrate dalla Play Console prima dell'invio, perché Google può aggiornarne la formulazione.
 
 ## Comportamento verificato
 
@@ -11,6 +11,8 @@ Questa scheda descrive la versione `1.0.0+4` verificata il 18 agosto 2026. Le in
 - Le coordinate della città scelta vengono trasmesse a Open-Meteo e MET Norway.
 - I fornitori ricevono l'indirizzo IP e possono conservarlo nei log tecnici secondo le loro policy.
 - Le ultime cinque città sono conservate soltanto sul dispositivo e cancellabili dall'app.
+- Le città aggiunte ai Preferiti e la lingua scelta sono conservate soltanto sul dispositivo.
+- Backup cloud e trasferimento dei dati dell'app verso un altro dispositivo sono esclusi esplicitamente nella configurazione Android.
 - Tutte le richieste usano HTTPS.
 
 ## Risposte consigliate nella Console
@@ -51,11 +53,11 @@ Se in futuro un fornitore userà l'IP per inferire la posizione fisica, oppure v
 
 ## Note interpretative verificate
 
-- La cronologia delle ultime cinque città, trattata esclusivamente sul dispositivo, non è di per sé una raccolta da dichiarare nella scheda Data safety.
+- La cronologia delle ultime cinque città, i Preferiti e la lingua scelta, trattati esclusivamente sul dispositivo, non sono di per sé una raccolta da dichiarare nella scheda Data safety.
 - Il testo della ricerca è invece trasmesso fuori dal dispositivo a Open-Meteo e va dichiarato come **Attività nell'app - Cronologia delle ricerche in-app**.
 - Le coordinate della città selezionata descrivono il luogo richiesto per il meteo, non necessariamente la posizione fisica dell'utente.
 - Non selezionare il badge relativo alla possibilità di richiedere la cancellazione: WeatherApp può cancellare la cronologia locale, ma non controlla i log tecnici conservati autonomamente da tutti i fornitori.
 
 ## Coerenza richiesta
 
-Prima dell'invio verificare che la pagina pubblica `https://weather-app-blond-six-70.vercel.app/privacy.html` dichiari la cronologia locale. La versione online precedente al 13 agosto 2026 conteneva un testo obsoleto e non deve essere usata per la revisione.
+Prima dell'invio verificare che la pagina pubblica `https://weather-app-blond-six-70.vercel.app/privacy.html` corrisponda a `play_store/privacy-policy.html` e dichiari Recenti, Preferiti, lingua locale e assenza di sincronizzazione tra dispositivi.

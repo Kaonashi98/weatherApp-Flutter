@@ -1,18 +1,17 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/weather_models.dart';
+
 abstract interface class RecentCitiesRepository {
-  Future<List<String>> load();
-
-  Future<List<String>> remember(String city);
-
+  Future<List<SavedLocation>> load();
+  Future<List<SavedLocation>> remember(SavedLocation city);
+  Future<List<SavedLocation>> replaceAll(List<SavedLocation> cities);
   Future<void> clear();
 }
 
 abstract interface class RecentCitiesPreferences {
   Future<List<String>?> getStringList(String key);
-
   Future<void> setStringList(String key, List<String> value);
-
   Future<void> remove(String key);
 }
 
@@ -45,88 +44,55 @@ class RecentCitiesStore implements RecentCitiesRepository {
   final RecentCitiesPreferences _preferences;
 
   @override
-  Future<List<String>> load() async {
-    final storedCities = await _preferences.getStringList(_storageKey) ?? [];
-    final updated = _uniqueNonEmpty(
-      storedCities.map(_compactLocationLabel),
-    ).take(maxRecentCities).toList();
-    if (!_sameItems(storedCities, updated)) {
-      await _preferences.setStringList(_storageKey, updated);
+  Future<List<SavedLocation>> load() async {
+    final stored = await _preferences.getStringList(_storageKey) ?? [];
+    final locations = _normalizeLocations(
+      stored.map(SavedLocation.fromStorage),
+    ).take(maxRecentCities).toList(growable: false);
+    final serialized = locations
+        .map((location) => location.toStorage())
+        .toList();
+    if (!_sameItems(stored, serialized)) {
+      await _preferences.setStringList(_storageKey, serialized);
     }
-    return updated;
+    return locations;
   }
 
   @override
-  Future<List<String>> remember(String city) async {
+  Future<List<SavedLocation>> remember(SavedLocation city) async {
     final existing = await load();
-    final updated = _uniqueNonEmpty([
-      city,
-      ...existing,
-    ]).take(maxRecentCities).toList();
-    await _preferences.setStringList(_storageKey, updated);
+    return replaceAll([city, ...existing]);
+  }
+
+  @override
+  Future<List<SavedLocation>> replaceAll(List<SavedLocation> cities) async {
+    final updated = _normalizeLocations(
+      cities,
+    ).take(maxRecentCities).toList(growable: false);
+    await _preferences.setStringList(
+      _storageKey,
+      updated.map((location) => location.toStorage()).toList(),
+    );
     return updated;
   }
 
   @override
   Future<void> clear() => _preferences.remove(_storageKey);
 
-  List<String> _uniqueNonEmpty(Iterable<String> cities) {
-    final normalized = <String>{};
-    final result = <String>[];
-
-    for (final city in cities) {
-      final trimmed = city.trim();
-      if (trimmed.isEmpty) continue;
-      final key = _normalize(trimmed);
-      if (!normalized.add(key)) continue;
-
-      final parts = _normalizedParts(trimmed);
-      final moreDetailedMatch = result.any((savedCity) {
-        final savedParts = _normalizedParts(savedCity);
-        return _isSameLocationVariant(parts, savedParts) &&
-            savedParts.length >= parts.length;
-      });
-      if (moreDetailedMatch) continue;
-
-      result.removeWhere((savedCity) {
-        final savedParts = _normalizedParts(savedCity);
-        final isLessDetailedVariant =
-            _isSameLocationVariant(parts, savedParts) &&
-            savedParts.length < parts.length;
-        if (isLessDetailedVariant) normalized.remove(_normalize(savedCity));
-        return isLessDetailedVariant;
-      });
-
-      result.add(trimmed);
+  List<SavedLocation> _normalizeLocations(Iterable<SavedLocation> locations) {
+    final seen = <String>{};
+    final result = <SavedLocation>[];
+    for (var location in locations) {
+      if (location.label.trim().isEmpty) continue;
+      if (location.sourceId == null &&
+          location.latitude == null &&
+          location.longitude == null) {
+        location = SavedLocation.legacy(_compactLocationLabel(location.label));
+      }
+      if (!seen.add(location.stableKey)) continue;
+      result.add(location);
     }
-
     return result;
-  }
-
-  List<String> _normalizedParts(String value) => value
-      .split(',')
-      .map(_normalize)
-      .where((part) => part.isNotEmpty)
-      .toList(growable: false);
-
-  bool _isSameLocationVariant(List<String> first, List<String> second) {
-    if (first.length < 2 || second.length < 2) return false;
-    if (first.first != second.first || first.last != second.last) return false;
-
-    final firstDetails = first.sublist(1, first.length - 1).toSet();
-    final secondDetails = second.sublist(1, second.length - 1).toSet();
-    return firstDetails.containsAll(secondDetails) ||
-        secondDetails.containsAll(firstDetails);
-  }
-
-  String _normalize(String value) {
-    const accents = 'àáâäãåèéêëìíîïòóôöõùúûüçñ';
-    const plain = 'aaaaaaeeeeiiiiooooouuuucn';
-    var result = value.trim().toLowerCase();
-    for (var index = 0; index < accents.length; index++) {
-      result = result.replaceAll(accents[index], plain[index]);
-    }
-    return result.replaceAll(RegExp(r'\s+'), ' ');
   }
 
   String _compactLocationLabel(String value) {

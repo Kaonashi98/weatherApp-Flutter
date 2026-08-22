@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:weather_app_flutter/models/weather_models.dart';
 import 'package:weather_app_flutter/services/recent_cities_store.dart';
 
 void main() {
@@ -7,12 +8,12 @@ void main() {
     () async {
       final store = RecentCitiesStore(preferences: _MemoryPreferences());
 
-      await store.remember('Milano, Italia');
-      await store.remember('Roma, Italia');
-      await store.remember('roma, italia');
-      await store.remember('  ');
+      await store.remember(SavedLocation.legacy('Milano, Italia'));
+      await store.remember(SavedLocation.legacy('Roma, Italia'));
+      await store.remember(SavedLocation.legacy('roma, italia'));
+      await store.remember(SavedLocation.legacy('  '));
 
-      expect(await store.load(), ['roma, italia', 'Milano, Italia']);
+      expect(_labels(await store.load()), ['roma, italia', 'Milano, Italia']);
     },
   );
 
@@ -38,7 +39,7 @@ void main() {
       }),
     );
 
-    expect(await store.load(), [
+    expect(_labels(await store.load()), [
       'Bisceglie, Puglia, Italia',
       'Milan, Missouri, Stati Uniti',
     ]);
@@ -49,10 +50,10 @@ void main() {
     () async {
       final store = RecentCitiesStore(preferences: _MemoryPreferences());
 
-      await store.remember('Bisceglie, Puglia, Italia');
-      await store.remember('Bisceglie, Campania, Italia');
+      await store.remember(SavedLocation.legacy('Bisceglie, Puglia, Italia'));
+      await store.remember(SavedLocation.legacy('Bisceglie, Campania, Italia'));
 
-      expect(await store.load(), [
+      expect(_labels(await store.load()), [
         'Bisceglie, Campania, Italia',
         'Bisceglie, Puglia, Italia',
       ]);
@@ -70,10 +71,10 @@ void main() {
       'Firenze, Italia',
       'Napoli, Italia',
     ]) {
-      await store.remember(city);
+      await store.remember(SavedLocation.legacy(city));
     }
 
-    expect(await store.load(), [
+    expect(_labels(await store.load()), [
       'Napoli, Italia',
       'Firenze, Italia',
       'Bologna, Italia',
@@ -82,6 +83,9 @@ void main() {
     ]);
   });
 }
+
+List<String> _labels(List<SavedLocation> locations) =>
+    locations.map((location) => location.label).toList();
 
 class _MemoryPreferences implements RecentCitiesPreferences {
   _MemoryPreferences([Map<String, List<String>>? values])

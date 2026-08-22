@@ -1,8 +1,8 @@
 # Informativa sulla privacy di WeatherApp
 
-Ultimo aggiornamento: 18 agosto 2026
+Ultimo aggiornamento: 22 agosto 2026
 
-Questa informativa riguarda il sito https://weather-app-blond-six-70.vercel.app/ e l'applicazione Android WeatherApp. **La webapp non salva le località cercate né nel browser né in un database; soltanto l'app Android conserva sul dispositivo le ultime cinque località**, per mostrare l'elenco Recenti.
+Questa informativa riguarda il sito https://weather-app-blond-six-70.vercel.app/ e l'applicazione Android WeatherApp. **La webapp non salva le località cercate né nel browser né in un database; soltanto l'app Android conserva sul dispositivo le ultime cinque località e i Preferiti**.
 
 ## Titolare del trattamento
 
@@ -24,11 +24,11 @@ Quando l'utente cerca una località:
 - le icone e le immagini atmosferiche sono risorse locali del sito e dell'app e non generano richieste verso fornitori esterni;
 - Open-Meteo e MET Norway ricevono necessariamente l'indirizzo IP e le informazioni tecniche della connessione.
 
-Questi dati sono trattati esclusivamente per fornire la funzione meteo richiesta dall'utente. Nell'app Android, le località cercate vengono conservate soltanto sul dispositivo per mostrare l'elenco Recenti e possono essere cancellate in qualsiasi momento tramite il comando "Cancella" presente nell'app. WeatherApp non gestisce un proprio database di utenti e non accede alla posizione GPS del dispositivo.
+Questi dati sono trattati esclusivamente per fornire la funzione meteo richiesta dall'utente. Nell'app Android, le località cercate vengono conservate soltanto sul dispositivo per mostrare l'elenco Recenti e possono essere cancellate in qualsiasi momento tramite il comando "Cancella" presente nell'app. Anche le città aggiunte volontariamente ai Preferiti e la lingua scelta nelle Impostazioni restano esclusivamente sul dispositivo. I preferiti possono essere rimossi con il pulsante a stella. Backup cloud e trasferimento di questi dati verso un altro dispositivo sono disabilitati nella configurazione Android. WeatherApp non gestisce un proprio database di utenti e non accede alla posizione GPS del dispositivo.
 
 ## Sito, cookie e memoria locale
 
-La webapp non imposta cookie, non memorizza le ricerche nel browser e non salva una cronologia in un database WeatherApp. Il sito e questa pagina sono ospitati da Vercel: quando vengono visitati, Vercel può trattare indirizzo IP, città e Paese derivati dall'IP, dati tecnici del dispositivo e informazioni di log per erogare, proteggere e diagnosticare il servizio, secondo la propria informativa. Soltanto l'app Android conserva sul dispositivo le ultime cinque città cercate, come descritto sopra.
+La webapp non imposta cookie, non memorizza le ricerche nel browser e non salva una cronologia in un database WeatherApp. Il sito e questa pagina sono ospitati da Vercel: quando vengono visitati, Vercel può trattare indirizzo IP, città e Paese derivati dall'IP, dati tecnici del dispositivo e informazioni di log per erogare, proteggere e diagnosticare il servizio, secondo la propria informativa. Soltanto l'app Android conserva sul dispositivo le ultime cinque città cercate, le città aggiunte volontariamente ai Preferiti e la preferenza della lingua, come descritto sopra.
 
 ## Fornitori esterni
 
@@ -45,7 +45,7 @@ Il trattamento è necessario per eseguire la richiesta dell'utente e fornire la 
 
 ## Conservazione e condivisione
 
-WeatherApp non vende dati e non li condivide per pubblicità. I dati vengono comunicati soltanto ai fornitori indicati sopra per ottenere i risultati richiesti. La conservazione dei log tecnici dipende dai fornitori. La cronologia locale resta sul dispositivo finché l'utente non la cancella dall'app, elimina i dati dell'app o disinstalla l'applicazione; non viene sincronizzata tra dispositivi.
+WeatherApp non vende dati e non li condivide per pubblicità. I dati vengono comunicati soltanto ai fornitori indicati sopra per ottenere i risultati richiesti. La conservazione dei log tecnici dipende dai fornitori. Cronologia e preferiti restano sul dispositivo: la cronologia può essere cancellata dall'app e i preferiti rimossi singolarmente con il pulsante a stella. Entrambi vengono eliminati cancellando i dati dell'app o disinstallando l'applicazione e non vengono sincronizzati tra dispositivi.
 
 ## Sicurezza
 
@@ -53,7 +53,7 @@ Tutte le comunicazioni effettuate dal sito e dall'app utilizzano HTTPS. Nessun s
 
 ## Diritti dell'utente
 
-Per richieste relative ai dati o alla presente informativa è possibile contattare **nicolazingaro.dev@gmail.com**. Poiché WeatherApp non crea account e la cronologia delle città resta soltanto sul dispositivo dell'utente, Nicola Zingaro non può consultarla o associarla a una singola persona. Per i dati conservati dai fornitori si applicano anche le rispettive procedure privacy.
+Per richieste relative ai dati o alla presente informativa è possibile contattare **nicolazingaro.dev@gmail.com**. Poiché WeatherApp non crea account e cronologia e preferiti restano soltanto sul dispositivo dell'utente, Nicola Zingaro non può consultarli o associarli a una singola persona. Per i dati conservati dai fornitori si applicano anche le rispettive procedure privacy.
 
 ## Minori
 

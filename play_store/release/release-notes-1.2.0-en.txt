@@ -1,0 +1,8 @@
+WeatherApp 1.2 goes international.
+
+- Automatic language based on your phone settings.
+- Complete English and Italian interface.
+- New Settings to choose System, Italiano or English.
+- Localized place search and weather descriptions.
+- Recent searches and favorites follow the language without losing the saved place.
+- All forecast, favorites, visual and stability improvements included in this release.

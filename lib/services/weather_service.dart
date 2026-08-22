@@ -17,21 +17,43 @@ class WeatherNotFoundException implements Exception {
   const WeatherNotFoundException();
 }
 
+class _PeriodSummary {
+  const _PeriodSummary({
+    required this.code,
+    required this.precipitationProbability,
+    required this.minimumTemperature,
+    required this.maximumTemperature,
+    this.eventCode,
+    this.eventProbability,
+  });
+
+  final int code;
+  final int precipitationProbability;
+  final int minimumTemperature;
+  final int maximumTemperature;
+  final int? eventCode;
+  final int? eventProbability;
+}
+
 class WeatherService {
   static const _defaultGeocodingUrl =
       'https://geocoding-api.open-meteo.com/v1/search';
+  static const _defaultGeocodingGetUrl =
+      'https://geocoding-api.open-meteo.com/v1/get';
   static const _defaultForecastUrl = 'https://api.open-meteo.com/v1/forecast';
   static const _defaultAstronomyUrl =
       'https://api.met.no/weatherapi/sunrise/3.0';
-  static const _userAgent = 'WeatherAppFlutter/1.0 https://github.com/Kaonashi98/weatherApp-Flutter';
+  static const _userAgent = 'WeatherAppFlutter/1.2 https://github.com/Kaonashi98/weatherApp-Flutter';
 
   WeatherService({
     String? geocodingUrl,
+    String? geocodingGetUrl,
     String? forecastUrl,
     String? astronomyUrl,
     HttpClient? client,
     DateTime Function()? now,
   }) : _geocodingUrl = geocodingUrl ?? _defaultGeocodingUrl,
+       _geocodingGetUrl = geocodingGetUrl ?? _defaultGeocodingGetUrl,
        _forecastUrl = forecastUrl ?? _defaultForecastUrl,
        _astronomyUrl = astronomyUrl ?? _defaultAstronomyUrl,
        _client = client ?? HttpClient(),
@@ -40,11 +62,21 @@ class WeatherService {
   }
 
   final String _geocodingUrl;
+  final String _geocodingGetUrl;
   final String _forecastUrl;
   final String _astronomyUrl;
   final HttpClient _client;
   final DateTime Function() _now;
   final Map<String, Map<String, String?>> _astronomyCache = {};
+  String _languageCode = 'it';
+
+  void setLanguageCode(String languageCode) {
+    _languageCode = languageCode.toLowerCase() == 'en' ? 'en' : 'it';
+  }
+
+  bool get _isEnglish => _languageCode == 'en';
+  String _localized(String italian, String english) =>
+      _isEnglish ? english : italian;
 
   final Map<String, List<String>> _cityAliases = const {
     'seoul': ['seul'],
@@ -56,80 +88,119 @@ class WeatherService {
     'rio de janeiro': ['rio'],
   };
 
-  final Map<String, String> _countryNamesByCode = const {
-    'AR': 'Argentina',
-    'AT': 'Austria',
-    'BE': 'Belgio',
-    'BR': 'Brasile',
-    'CA': 'Canada',
-    'CH': 'Svizzera',
-    'CN': 'Cina',
-    'CZ': 'Repubblica Ceca',
-    'DE': 'Germania',
-    'DK': 'Danimarca',
-    'ES': 'Spagna',
-    'FI': 'Finlandia',
-    'FR': 'Francia',
-    'GB': 'Regno Unito',
-    'GR': 'Grecia',
-    'HK': 'Cina',
-    'IE': 'Irlanda',
-    'IT': 'Italia',
-    'JP': 'Giappone',
-    'KR': 'Corea del Sud',
-    'MX': 'Messico',
-    'NL': 'Paesi Bassi',
-    'NO': 'Norvegia',
-    'PL': 'Polonia',
-    'PT': 'Portogallo',
-    'SE': 'Svezia',
-    'SG': 'Singapore',
-    'TH': 'Thailandia',
-    'US': 'Stati Uniti',
-  };
+  Map<String, String> get _countryNamesByCode => _isEnglish
+      ? const {
+          'AR': 'Argentina',
+          'AT': 'Austria',
+          'BE': 'Belgium',
+          'BR': 'Brazil',
+          'CA': 'Canada',
+          'CH': 'Switzerland',
+          'CN': 'China',
+          'CZ': 'Czechia',
+          'DE': 'Germany',
+          'DK': 'Denmark',
+          'ES': 'Spain',
+          'FI': 'Finland',
+          'FR': 'France',
+          'GB': 'United Kingdom',
+          'GR': 'Greece',
+          'HK': 'China',
+          'IE': 'Ireland',
+          'IT': 'Italy',
+          'JP': 'Japan',
+          'KR': 'South Korea',
+          'MX': 'Mexico',
+          'NL': 'Netherlands',
+          'NO': 'Norway',
+          'PL': 'Poland',
+          'PT': 'Portugal',
+          'SE': 'Sweden',
+          'SG': 'Singapore',
+          'TH': 'Thailand',
+          'US': 'United States',
+        }
+      : const {
+          'AR': 'Argentina',
+          'AT': 'Austria',
+          'BE': 'Belgio',
+          'BR': 'Brasile',
+          'CA': 'Canada',
+          'CH': 'Svizzera',
+          'CN': 'Cina',
+          'CZ': 'Repubblica Ceca',
+          'DE': 'Germania',
+          'DK': 'Danimarca',
+          'ES': 'Spagna',
+          'FI': 'Finlandia',
+          'FR': 'Francia',
+          'GB': 'Regno Unito',
+          'GR': 'Grecia',
+          'HK': 'Cina',
+          'IE': 'Irlanda',
+          'IT': 'Italia',
+          'JP': 'Giappone',
+          'KR': 'Corea del Sud',
+          'MX': 'Messico',
+          'NL': 'Paesi Bassi',
+          'NO': 'Norvegia',
+          'PL': 'Polonia',
+          'PT': 'Portogallo',
+          'SE': 'Svezia',
+          'SG': 'Singapore',
+          'TH': 'Thailandia',
+          'US': 'Stati Uniti',
+        };
 
   void dispose() {
     _client.close(force: true);
   }
 
-  final List<String> _months = const [
-    'gennaio',
-    'febbraio',
-    'marzo',
-    'aprile',
-    'maggio',
-    'giugno',
-    'luglio',
-    'agosto',
-    'settembre',
-    'ottobre',
-    'novembre',
-    'dicembre',
-  ];
+  List<String> get _months => _isEnglish
+      ? const [
+          'January',
+          'February',
+          'March',
+          'April',
+          'May',
+          'June',
+          'July',
+          'August',
+          'September',
+          'October',
+          'November',
+          'December',
+        ]
+      : const [
+          'gennaio',
+          'febbraio',
+          'marzo',
+          'aprile',
+          'maggio',
+          'giugno',
+          'luglio',
+          'agosto',
+          'settembre',
+          'ottobre',
+          'novembre',
+          'dicembre',
+        ];
 
   Future<List<CitySuggestion>> searchCities(String query) async {
     final searchName = _getSearchName(query);
     if (searchName.length < 2) return [];
 
-    final json = await _getJson(
-      Uri.parse(_geocodingUrl).replace(
-        queryParameters: {
-          'name': searchName,
-          'count': '8',
-          'language': 'it',
-          'format': 'json',
-        },
-      ),
+    final results = await _searchPlaces(
+      searchName,
+      languageCode: _languageCode,
+      count: 8,
     );
-
-    final results = (json['results'] as List<dynamic>? ?? [])
-        .whereType<Map<String, dynamic>>()
-        .toList();
     return _toCitySuggestions(results);
   }
 
   Future<WeatherViewModel> getWeatherForSuggestion(CitySuggestion suggestion) {
     return _getWeatherForPlace({
+      'id': suggestion.sourceId,
       'name': suggestion.name,
       'country': suggestion.country,
       'country_code': suggestion.countryCode,
@@ -140,27 +211,57 @@ class WeatherService {
     });
   }
 
-  Future<WeatherViewModel> getWeather(String city) async {
-    final requestedLocation = city.trim();
-    final searchName = _getSearchName(requestedLocation);
-    if (searchName.length < 4) {
-      throw Exception('Nome città troppo breve.');
+  Future<SavedLocation> localizeSavedLocation(SavedLocation location) async {
+    var sourceId = location.sourceId;
+    if (sourceId == null) {
+      final legacyPlaces = await _searchPlaces(
+        _getSearchName(location.label),
+        languageCode: 'it',
+        count: 20,
+      );
+      final legacyPlace = _findLegacyPlace(location, legacyPlaces);
+      sourceId = (legacyPlace?['id'] as num?)?.round();
+      if (sourceId == null) throw const WeatherNotFoundException();
     }
 
-    final geocoding = await _getJson(
-      Uri.parse(_geocodingUrl).replace(
+    final place = await _getJson(
+      Uri.parse(_geocodingGetUrl).replace(
         queryParameters: {
-          'name': searchName,
-          'count': '8',
-          'language': 'it',
+          'id': '$sourceId',
+          'language': _languageCode,
           'format': 'json',
         },
       ),
     );
+    return _savedLocationFromPlace(place);
+  }
 
-    final places = (geocoding['results'] as List<dynamic>? ?? [])
-        .whereType<Map<String, dynamic>>()
-        .toList();
+  Future<WeatherViewModel> getWeatherForSavedLocation(
+    SavedLocation location,
+  ) async {
+    final localized =
+        location.languageCode == _languageCode &&
+            location.latitude != null &&
+            location.longitude != null
+        ? location
+        : await localizeSavedLocation(location);
+    return _getWeatherForPlace(_placeFromSavedLocation(localized));
+  }
+
+  Future<WeatherViewModel> getWeather(String city) async {
+    final requestedLocation = city.trim();
+    final searchName = _getSearchName(requestedLocation);
+    if (searchName.length < 4) {
+      throw Exception(
+        _localized('Nome città troppo breve.', 'City name too short.'),
+      );
+    }
+
+    final places = await _searchPlaces(
+      searchName,
+      languageCode: _languageCode,
+      count: 8,
+    );
     final place = _findBestPlace(requestedLocation, places);
     if (place == null) {
       throw const WeatherNotFoundException();
@@ -170,7 +271,8 @@ class WeatherService {
   }
 
   WeatherViewModel refreshLiveFields(WeatherViewModel weather) {
-    final localIso = _toLocalIso(_getLocalNow(weather.utcOffsetSeconds));
+    final localNow = _getLocalNow(weather.utcOffsetSeconds);
+    final localIso = _toLocalIso(localNow);
     final isDaylight = weather.sunRise == null || weather.sunSet == null
         ? weather.isDaylight
         : _isDaylight(localIso, weather.sunRise, weather.sunSet);
@@ -187,6 +289,7 @@ class WeatherService {
         weather.sunRise,
         weather.sunSet,
       ),
+      hourlyForecast: _futureHourlyForecast(weather.hourlyForecast, localNow),
     );
   }
 
@@ -229,6 +332,19 @@ class WeatherService {
           'longitude': '${place['longitude']}',
           'current':
               'temperature_2m,relative_humidity_2m,cloud_cover,wind_speed_10m,weather_code,is_day',
+          'hourly':
+              'temperature_2m,apparent_temperature,relative_humidity_2m,'
+              'precipitation_probability,precipitation,weather_code,'
+              'cloud_cover,wind_speed_10m,wind_gusts_10m,is_day',
+          'daily':
+              'weather_code,temperature_2m_max,temperature_2m_min,'
+              'apparent_temperature_max,apparent_temperature_min,'
+              'precipitation_probability_max,precipitation_sum,rain_sum,'
+              'showers_sum,snowfall_sum,wind_speed_10m_max,'
+              'wind_gusts_10m_max,uv_index_max,sunrise,sunset',
+          // Oggi è già coperto dal meteo attuale e dalle prossime 24 ore.
+          // Richiediamo otto date per mostrare i sette giorni successivi.
+          'forecast_days': '8',
           'timezone': 'auto',
         },
       ),
@@ -311,6 +427,7 @@ class WeatherService {
       suggestions.add(
         CitySuggestion(
           id: '$key-$latitude-$longitude',
+          sourceId: (sourceId as num?)?.round(),
           name: name,
           country: country,
           admin1: admin1,
@@ -326,6 +443,85 @@ class WeatherService {
     }
 
     return suggestions;
+  }
+
+  Future<List<Map<String, dynamic>>> _searchPlaces(
+    String name, {
+    required String languageCode,
+    required int count,
+  }) async {
+    final json = await _getJson(
+      Uri.parse(_geocodingUrl).replace(
+        queryParameters: {
+          'name': name,
+          'count': '$count',
+          'language': languageCode,
+          'format': 'json',
+        },
+      ),
+    );
+    return (json['results'] as List<dynamic>? ?? [])
+        .whereType<Map<String, dynamic>>()
+        .toList(growable: false);
+  }
+
+  SavedLocation _savedLocationFromPlace(Map<String, dynamic> place) {
+    final country = _getCountryName(place);
+    return SavedLocation(
+      sourceId: (place['id'] as num?)?.round(),
+      name: (place['name'] as String? ?? '').trim(),
+      country: country,
+      admin1: (place['admin1'] as String?)?.trim(),
+      admin2: (place['admin2'] as String?)?.trim(),
+      countryCode: (place['country_code'] as String?)?.trim().toUpperCase(),
+      latitude: (place['latitude'] as num?)?.toDouble(),
+      longitude: (place['longitude'] as num?)?.toDouble(),
+      label: _getPlaceLabel(place, country),
+      languageCode: _languageCode,
+    );
+  }
+
+  Map<String, dynamic> _placeFromSavedLocation(SavedLocation location) => {
+    'id': location.sourceId,
+    'name': location.name,
+    'country': location.country,
+    'country_code': location.countryCode,
+    'admin1': location.admin1,
+    'admin2': location.admin2,
+    'latitude': location.latitude,
+    'longitude': location.longitude,
+  };
+
+  Map<String, dynamic>? _findLegacyPlace(
+    SavedLocation location,
+    List<Map<String, dynamic>> places,
+  ) {
+    final normalizedLabel = _normalizeText(location.label);
+    for (final place in places) {
+      final label = _getPlaceLabel(place, _getCountryName(place));
+      if (_normalizeText(label) == normalizedLabel) return place;
+    }
+
+    final legacyParts = location.label
+        .split(',')
+        .map(_normalizeText)
+        .where((part) => part.isNotEmpty)
+        .toList(growable: false);
+    if (legacyParts.length < 2) return null;
+    for (final place in places) {
+      final placeParts = _getPlaceLabel(place, _getCountryName(place))
+          .split(',')
+          .map(_normalizeText)
+          .where((part) => part.isNotEmpty)
+          .toList(growable: false);
+      if (placeParts.length >= 2 &&
+          placeParts.first == legacyParts.first &&
+          placeParts.last == legacyParts.last &&
+          legacyParts.skip(1).every(placeParts.contains)) {
+        return place;
+      }
+    }
+    return null;
   }
 
   Future<Map<String, String?>> _getAstronomy(
@@ -393,10 +589,7 @@ class WeatherService {
     final offsetSeconds =
         (forecast['utc_offset_seconds'] as num?)?.round() ?? 0;
     final cloudCover = (current['cloud_cover'] as num?)?.round() ?? 0;
-    final weatherCode = _getEffectiveWeatherCode(
-      (current['weather_code'] as num?)?.round() ?? 0,
-      cloudCover,
-    );
+    final weatherCode = (current['weather_code'] as num?)?.round() ?? 0;
     final localIso = _toLocalIso(_getLocalNow(offsetSeconds));
     final isDaylight =
         astronomy['sunRise'] == null || astronomy['sunSet'] == null
@@ -404,10 +597,12 @@ class WeatherService {
         : _isDaylight(localIso, astronomy['sunRise'], astronomy['sunSet']);
     final referenceDate = _formatDate(_getLocalNow(offsetSeconds));
 
+    final hourlyForecast = _toHourlyForecast(forecast, offsetSeconds);
     return WeatherViewModel(
-      city: place['name'] as String? ?? 'Località',
+      city: place['name'] as String? ?? _localized('Località', 'Location'),
       country: _getCountryName(place),
       locationLabel: _getPlaceLabel(place, _getCountryName(place)),
+      savedLocation: _savedLocationFromPlace(place),
       temperature: (current['temperature_2m'] as num?)?.round() ?? 0,
       windSpeed: (current['wind_speed_10m'] as num?)?.round() ?? 0,
       humidity: (current['relative_humidity_2m'] as num?)?.round() ?? 0,
@@ -435,8 +630,445 @@ class WeatherService {
       moonSetLabel: _formatEventTime(astronomy['moonSet'], referenceDate),
       localDateTime: _formatCurrentDateTime(offsetSeconds),
       updatedAtLabel: _formatApiDateTime(current['time'] as String? ?? ''),
+      hourlyForecast: hourlyForecast,
+      dailyForecast: _toDailyForecast(forecast, offsetSeconds, hourlyForecast),
     );
   }
+
+  List<HourlyForecast> _toHourlyForecast(
+    Map<String, dynamic> forecast,
+    int offsetSeconds,
+  ) {
+    final hourly = forecast['hourly'] as Map<String, dynamic>?;
+    if (hourly == null) return const [];
+    final times = _stringList(hourly['time']);
+    final temperatures = _numList(hourly['temperature_2m']);
+    final precipitation = _numList(hourly['precipitation_probability']);
+    final codes = _numList(hourly['weather_code']);
+    final daylight = _numList(hourly['is_day']);
+    final apparentTemperatures = _optionalNumList(
+      hourly['apparent_temperature'],
+    );
+    final humidity = _optionalNumList(hourly['relative_humidity_2m']);
+    final cloudCover = _optionalNumList(hourly['cloud_cover']);
+    final windSpeed = _optionalNumList(hourly['wind_speed_10m']);
+    final windGust = _optionalNumList(hourly['wind_gusts_10m']);
+    final precipitationAmount = _optionalNumList(hourly['precipitation']);
+    final length = [
+      times.length,
+      temperatures.length,
+      precipitation.length,
+      codes.length,
+      daylight.length,
+    ].reduce(min);
+    if (length == 0) return const [];
+
+    final currentTime = _getLocalNow(offsetSeconds);
+    var startIndex = 0;
+    final currentHour = DateTime(
+      currentTime.year,
+      currentTime.month,
+      currentTime.day,
+      currentTime.hour,
+    );
+    // "Prossime 24 ore" indica le prossime 24 fasce orarie complete.
+    // Alle 17:41, ad esempio, mostriamo 18:00 -> 17:00 del giorno dopo.
+    final firstForecastHour = currentHour.add(const Duration(hours: 1));
+    final found = times.take(length).toList().indexWhere((value) {
+      final time = DateTime.tryParse(value);
+      return time != null && !time.isBefore(firstForecastHour);
+    });
+    if (found >= 0) startIndex = found;
+
+    final result = <HourlyForecast>[];
+    for (var index = startIndex; index < length; index++) {
+      final time = DateTime.tryParse(times[index]);
+      if (time == null) continue;
+      final code = codes[index].round();
+      final isDaylight = daylight[index].round() == 1;
+      result.add(
+        HourlyForecast(
+          localDateTime: time,
+          timeLabel: '${_two(time.hour)}:00',
+          temperature: temperatures[index].round(),
+          precipitationProbability: precipitation[index].round().clamp(0, 100),
+          description: _getWeatherDescription(code),
+          iconUrl: _getWeatherIconUrl(code, isDaylight),
+          apparentTemperature: _roundedAt(apparentTemperatures, index),
+          humidity: _roundedAt(humidity, index),
+          cloudCover: _roundedAt(cloudCover, index),
+          windSpeed: _roundedAt(windSpeed, index),
+          windGust: _roundedAt(windGust, index),
+          precipitationAmount: _doubleAt(precipitationAmount, index),
+        ),
+      );
+    }
+    return result;
+  }
+
+  List<HourlyForecast> _futureHourlyForecast(
+    List<HourlyForecast> forecast,
+    DateTime localNow,
+  ) {
+    final currentHour = DateTime(
+      localNow.year,
+      localNow.month,
+      localNow.day,
+      localNow.hour,
+    );
+    final firstForecastHour = currentHour.add(const Duration(hours: 1));
+    return forecast
+        .where((item) => !item.localDateTime.isBefore(firstForecastHour))
+        .toList(growable: false);
+  }
+
+  List<DailyForecast> _toDailyForecast(
+    Map<String, dynamic> forecast,
+    int offsetSeconds,
+    List<HourlyForecast> hourlyForecast,
+  ) {
+    final daily = forecast['daily'] as Map<String, dynamic>?;
+    if (daily == null) return const [];
+    final dates = _stringList(daily['time']);
+    final minimums = _numList(daily['temperature_2m_min']);
+    final maximums = _numList(daily['temperature_2m_max']);
+    final precipitation = _numList(daily['precipitation_probability_max']);
+    final codes = _numList(daily['weather_code']);
+    final apparentMinimums = _optionalNumList(
+      daily['apparent_temperature_min'],
+    );
+    final apparentMaximums = _optionalNumList(
+      daily['apparent_temperature_max'],
+    );
+    final precipitationAmounts = _optionalNumList(daily['precipitation_sum']);
+    final rainAmounts = _optionalNumList(daily['rain_sum']);
+    final showersAmounts = _optionalNumList(daily['showers_sum']);
+    final snowfallAmounts = _optionalNumList(daily['snowfall_sum']);
+    final maximumWindSpeeds = _optionalNumList(daily['wind_speed_10m_max']);
+    final maximumWindGusts = _optionalNumList(daily['wind_gusts_10m_max']);
+    final uvIndices = _optionalNumList(daily['uv_index_max']);
+    final sunrises = _optionalStringList(daily['sunrise']);
+    final sunsets = _optionalStringList(daily['sunset']);
+    final length = [
+      dates.length,
+      minimums.length,
+      maximums.length,
+      precipitation.length,
+      codes.length,
+    ].reduce(min);
+
+    final localNow = _getLocalNow(offsetSeconds);
+    final today = DateTime(localNow.year, localNow.month, localNow.day);
+    final result = <DailyForecast>[];
+    for (var index = 0; index < length && result.length < 7; index++) {
+      final date = DateTime.tryParse(dates[index]);
+      if (date == null || !date.isAfter(today)) continue;
+      final code = codes[index].round();
+      final precipitationProbability = precipitation[index].round().clamp(
+        0,
+        100,
+      );
+      final morningSummary = _hourlySummaryForRange(
+        forecast,
+        date,
+        startHour: 6,
+        endHour: 12,
+        localNow: localNow,
+      );
+      final eveningSummary = _hourlySummaryForRange(
+        forecast,
+        date,
+        startHour: 18,
+        endHour: 24,
+        localNow: localNow,
+      );
+      final dailySummary = _hourlySummaryForRange(
+        forecast,
+        date,
+        startHour: 0,
+        endHour: 24,
+        localNow: localNow,
+      );
+      final prevalentCode = dailySummary?.code ?? code;
+      final officialCategory = _weatherCategory(code);
+      final prevalentCategory = _weatherCategory(prevalentCode);
+      final hasSeparateOfficialEvent =
+          officialCategory >= 3 &&
+          officialCategory <= 7 &&
+          officialCategory != prevalentCategory &&
+          _categorySeverity(officialCategory) >
+              _categorySeverity(prevalentCategory);
+      result.add(
+        DailyForecast(
+          dayLabel: _weekdayLabel(date.weekday),
+          dateLabel: '${date.day} ${_months[date.month - 1]}',
+          minimumTemperature: minimums[index].round(),
+          maximumTemperature: maximums[index].round(),
+          precipitationProbability: precipitationProbability,
+          description: _getWeatherDescription(prevalentCode),
+          iconUrl: _getWeatherIconUrl(prevalentCode, true),
+          eventDescription: hasSeparateOfficialEvent
+              ? _getWeatherDescription(code)
+              : null,
+          eventProbability: hasSeparateOfficialEvent
+              ? precipitationProbability
+              : null,
+          date: date,
+          minimumApparentTemperature: _roundedAt(apparentMinimums, index),
+          maximumApparentTemperature: _roundedAt(apparentMaximums, index),
+          precipitationAmount: _doubleAt(precipitationAmounts, index),
+          rainAmount: _doubleAt(rainAmounts, index),
+          showersAmount: _doubleAt(showersAmounts, index),
+          snowfallAmount: _doubleAt(snowfallAmounts, index),
+          maximumWindSpeed: _roundedAt(maximumWindSpeeds, index),
+          maximumWindGust: _roundedAt(maximumWindGusts, index),
+          uvIndex: _doubleAt(uvIndices, index),
+          sunriseLabel: _timeAt(sunrises, index),
+          sunsetLabel: _timeAt(sunsets, index),
+          hourlyForecast: hourlyForecast
+              .where((item) => _isSameDate(item.localDateTime, date))
+              .toList(growable: false),
+          morningForecast: _toDailyPeriodForecast(
+            morningSummary,
+            label: _localized('Mattina', 'Morning'),
+            timeRangeLabel: '06–12',
+            forceDaylightIcon: true,
+          ),
+          eveningForecast: _toDailyPeriodForecast(
+            eveningSummary,
+            label: _localized('Sera', 'Evening'),
+            timeRangeLabel: '18–24',
+            forceDaylightIcon: false,
+          ),
+        ),
+      );
+    }
+    return result;
+  }
+
+  DailyPeriodForecast? _toDailyPeriodForecast(
+    _PeriodSummary? summary, {
+    required String label,
+    required String timeRangeLabel,
+    required bool forceDaylightIcon,
+  }) {
+    if (summary == null) return null;
+    return DailyPeriodForecast(
+      label: label,
+      timeRangeLabel: timeRangeLabel,
+      minimumTemperature: summary.minimumTemperature,
+      maximumTemperature: summary.maximumTemperature,
+      precipitationProbability: summary.precipitationProbability,
+      description: _getWeatherDescription(summary.code),
+      iconUrl: _getWeatherIconUrl(summary.code, forceDaylightIcon),
+      eventDescription: summary.eventCode == null
+          ? null
+          : _getWeatherDescription(summary.eventCode!),
+      eventProbability: summary.eventProbability,
+    );
+  }
+
+  _PeriodSummary? _hourlySummaryForRange(
+    Map<String, dynamic> forecast,
+    DateTime date, {
+    required int startHour,
+    required int endHour,
+    required DateTime localNow,
+    bool excludeElapsedHours = false,
+  }) {
+    final hourly = forecast['hourly'] as Map<String, dynamic>?;
+    if (hourly == null) return null;
+    final times = _stringList(hourly['time']);
+    final temperatures = _numList(hourly['temperature_2m']);
+    final probabilities = _numList(hourly['precipitation_probability']);
+    final codes = _numList(hourly['weather_code']);
+    final length = [
+      times.length,
+      temperatures.length,
+      probabilities.length,
+      codes.length,
+    ].reduce(min);
+    final firstFutureHour = DateTime(
+      localNow.year,
+      localNow.month,
+      localNow.day,
+      localNow.hour,
+    ).add(const Duration(hours: 1));
+    final candidates =
+        <({int code, int probability, int temperature, DateTime time})>[];
+
+    for (var index = 0; index < length; index++) {
+      final time = DateTime.tryParse(times[index]);
+      if (time == null ||
+          !_isSameDate(time, date) ||
+          time.hour < startHour ||
+          time.hour >= endHour ||
+          (excludeElapsedHours &&
+              _isSameDate(date, localNow) &&
+              time.isBefore(firstFutureHour))) {
+        continue;
+      }
+      candidates.add((
+        code: codes[index].round(),
+        probability: probabilities[index].round().clamp(0, 100),
+        temperature: temperatures[index].round(),
+        time: time,
+      ));
+    }
+    if (candidates.isEmpty) return null;
+
+    final maxProbability = candidates
+        .map((item) => item.probability)
+        .reduce(max);
+    final temperaturesInRange = candidates.map((item) => item.temperature);
+    final prevalentCode = _getPrevalentWeatherCode(
+      candidates.map((item) => item.code),
+    );
+    final event = _significantEventCandidate(candidates, prevalentCode);
+    return _PeriodSummary(
+      code: prevalentCode,
+      precipitationProbability: maxProbability,
+      minimumTemperature: temperaturesInRange.reduce(min),
+      maximumTemperature: temperaturesInRange.reduce(max),
+      eventCode: event?.code,
+      eventProbability: event == null || !_isPrecipitationCode(event.code)
+          ? null
+          : event.probability,
+    );
+  }
+
+  ({int code, int probability, int temperature, DateTime time})?
+  _significantEventCandidate(
+    List<({int code, int probability, int temperature, DateTime time})>
+    candidates,
+    int prevalentCode,
+  ) {
+    final prevalentCategory = _weatherCategory(prevalentCode);
+    final events = candidates.where((item) {
+      final category = _weatherCategory(item.code);
+      return category >= 3 && category <= 7 && category != prevalentCategory;
+    }).toList();
+    if (events.isEmpty) return null;
+    events.sort((first, second) {
+      final categoryOrder = _categorySeverity(
+        _weatherCategory(second.code),
+      ).compareTo(_categorySeverity(_weatherCategory(first.code)));
+      if (categoryOrder != 0) return categoryOrder;
+      final codeOrder = second.code.compareTo(first.code);
+      if (codeOrder != 0) return codeOrder;
+      return second.probability.compareTo(first.probability);
+    });
+    return events.first;
+  }
+
+  int _getPrevalentWeatherCode(Iterable<int> codes) {
+    final categoryOccurrences = <int, int>{};
+    for (final code in codes) {
+      final category = _weatherCategory(code);
+      categoryOccurrences.update(
+        category,
+        (count) => count + 1,
+        ifAbsent: () => 1,
+      );
+    }
+    final prevalentCategory = categoryOccurrences.keys.reduce((best, current) {
+      final bestCount = categoryOccurrences[best]!;
+      final currentCount = categoryOccurrences[current]!;
+      if (currentCount != bestCount)
+        return currentCount > bestCount ? current : best;
+      return _categorySeverity(current) > _categorySeverity(best)
+          ? current
+          : best;
+    });
+    final codeOccurrences = <int, int>{};
+    for (final code in codes.where(
+      (code) => _weatherCategory(code) == prevalentCategory,
+    )) {
+      codeOccurrences.update(code, (count) => count + 1, ifAbsent: () => 1);
+    }
+    return codeOccurrences.keys.reduce((best, current) {
+      final bestCount = codeOccurrences[best]!;
+      final currentCount = codeOccurrences[current]!;
+      if (currentCount != bestCount)
+        return currentCount > bestCount ? current : best;
+      return current > best ? current : best;
+    });
+  }
+
+  int _categorySeverity(int category) => category == 8 ? -1 : category;
+
+  bool _isPrecipitationCode(int code) {
+    final category = _weatherCategory(code);
+    return category >= 4 && category <= 7;
+  }
+
+  int _weatherCategory(int code) {
+    if (code == 0) return 0;
+    if ([1, 2].contains(code)) return 1;
+    if (code == 3) return 2;
+    if ([45, 48].contains(code)) return 3;
+    if ([51, 53, 55, 56, 57].contains(code)) return 4;
+    if ([61, 63, 65, 66, 67, 80, 81, 82].contains(code)) return 5;
+    if ([71, 73, 75, 77, 85, 86].contains(code)) return 6;
+    if ([95, 96, 99].contains(code)) return 7;
+    return 8;
+  }
+
+  bool _isSameDate(DateTime first, DateTime second) =>
+      first.year == second.year &&
+      first.month == second.month &&
+      first.day == second.day;
+
+  List<String> _stringList(Object? value) =>
+      (value as List<dynamic>? ?? const []).whereType<String>().toList();
+
+  List<num> _numList(Object? value) =>
+      (value as List<dynamic>? ?? const []).whereType<num>().toList();
+
+  List<num?> _optionalNumList(Object? value) =>
+      (value as List<dynamic>? ?? const [])
+          .map((item) => item is num ? item : null)
+          .toList(growable: false);
+
+  List<String?> _optionalStringList(Object? value) =>
+      (value as List<dynamic>? ?? const [])
+          .map((item) => item is String ? item : null)
+          .toList(growable: false);
+
+  int? _roundedAt(List<num?> values, int index) =>
+      index < values.length ? values[index]?.round() : null;
+
+  double? _doubleAt(List<num?> values, int index) =>
+      index < values.length ? values[index]?.toDouble() : null;
+
+  String? _timeAt(List<String?> values, int index) {
+    if (index >= values.length) return null;
+    final value = values[index];
+    if (value == null) return null;
+    final separator = value.indexOf('T');
+    if (separator < 0 || value.length < separator + 6) return null;
+    return value.substring(separator + 1, separator + 6);
+  }
+
+  String _weekdayLabel(int weekday) => (_isEnglish
+      ? const [
+          'Monday',
+          'Tuesday',
+          'Wednesday',
+          'Thursday',
+          'Friday',
+          'Saturday',
+          'Sunday',
+        ]
+      : const [
+          'Lunedì',
+          'Martedì',
+          'Mercoledì',
+          'Giovedì',
+          'Venerdì',
+          'Sabato',
+          'Domenica',
+        ])[weekday - 1];
 
   String _getCountryName(Map<String, dynamic> place) {
     final country = (place['country'] as String?)?.trim();
@@ -449,7 +1081,7 @@ class WeatherService {
     if (countryCode != null && _countryNamesByCode.containsKey(countryCode))
       return _countryNamesByCode[countryCode]!;
     if (admin != null && admin.isNotEmpty) return admin;
-    return 'Nazione non disponibile';
+    return _localized('Nazione non disponibile', 'Country unavailable');
   }
 
   String _getPlaceLabel(Map<String, dynamic> place, String country) {
@@ -538,19 +1170,24 @@ class WeatherService {
   }
 
   String _formatApiDateTime(String localDateTime) {
-    if (!localDateTime.contains('T')) return 'Non disponibile';
+    if (!localDateTime.contains('T')) {
+      return _localized('Non disponibile', 'Not available');
+    }
     final parts = localDateTime.split('T');
     final date = parts[0].split('-').map(int.tryParse).toList();
     final time = parts[1].split(':');
     if (date.length < 3 || date.any((value) => value == null))
-      return 'Non disponibile';
-    return '${date[2]} ${_months[(date[1] ?? 1) - 1]} ${date[0]}, alle ${time[0]}:${time.length > 1 ? time[1] : '00'}';
+      return _localized('Non disponibile', 'Not available');
+    final at = _localized('alle', 'at');
+    return '${date[2]} ${_months[(date[1] ?? 1) - 1]} ${date[0]}, $at ${time[0]}:${time.length > 1 ? time[1] : '00'}';
   }
 
   String _formatEventTime(String? value, String referenceDate) {
-    if (value == null) return 'Non disponibile';
+    if (value == null) return _localized('Non disponibile', 'Not available');
     final eventIso = _normalizeEventIso(value);
-    if (!eventIso.contains('T')) return 'Non disponibile';
+    if (!eventIso.contains('T')) {
+      return _localized('Non disponibile', 'Not available');
+    }
     final parts = eventIso.split('T');
     final time = parts[1].split(':');
     final label = '${time[0]}:${time.length > 1 ? time[1] : '00'}';
@@ -563,23 +1200,42 @@ class WeatherService {
   String _normalizeEventIso(String value) =>
       value.replaceFirst(RegExp(r'([+-]\d{2}:\d{2}|Z)$'), '');
 
-  int _getEffectiveWeatherCode(int code, int cloudCover) {
-    if (![0, 1, 2, 3].contains(code)) return code;
-    if (cloudCover <= 15) return 0;
-    if (cloudCover <= 65) return 2;
-    return 3;
-  }
-
   String _getWeatherDescription(int code) {
-    if (code == 0) return 'Sereno';
-    if ([1, 2].contains(code)) return 'Parzialmente nuvoloso';
-    if (code == 3) return 'Nuvoloso';
-    if ([45, 48].contains(code)) return 'Nebbia';
-    if ([51, 53, 55, 56, 57].contains(code)) return 'Pioviggine';
-    if ([61, 63, 65, 66, 67, 80, 81, 82].contains(code)) return 'Pioggia';
-    if ([71, 73, 75, 77, 85, 86].contains(code)) return 'Neve';
-    if ([95, 96, 99].contains(code)) return 'Temporale';
-    return 'Condizioni variabili';
+    const descriptions = <int, (String, String)>{
+      0: ('Sereno', 'Clear sky'),
+      1: ('Prevalentemente sereno', 'Mainly clear'),
+      2: ('Parzialmente nuvoloso', 'Partly cloudy'),
+      3: ('Coperto', 'Overcast'),
+      45: ('Nebbia', 'Fog'),
+      48: ('Nebbia con brina', 'Rime fog'),
+      51: ('Pioviggine debole', 'Light drizzle'),
+      53: ('Pioviggine moderata', 'Moderate drizzle'),
+      55: ('Pioviggine intensa', 'Heavy drizzle'),
+      56: ('Pioviggine gelata debole', 'Light freezing drizzle'),
+      57: ('Pioviggine gelata intensa', 'Heavy freezing drizzle'),
+      61: ('Pioggia debole', 'Light rain'),
+      63: ('Pioggia moderata', 'Moderate rain'),
+      65: ('Pioggia forte', 'Heavy rain'),
+      66: ('Pioggia gelata debole', 'Light freezing rain'),
+      67: ('Pioggia gelata forte', 'Heavy freezing rain'),
+      71: ('Neve debole', 'Light snow'),
+      73: ('Neve moderata', 'Moderate snow'),
+      75: ('Neve forte', 'Heavy snow'),
+      77: ('Granelli di neve', 'Snow grains'),
+      80: ('Rovesci deboli', 'Light rain showers'),
+      81: ('Rovesci moderati', 'Moderate rain showers'),
+      82: ('Rovesci violenti', 'Violent rain showers'),
+      85: ('Rovesci di neve deboli', 'Light snow showers'),
+      86: ('Rovesci di neve forti', 'Heavy snow showers'),
+      95: ('Temporale', 'Thunderstorm'),
+      96: ('Temporale con grandine', 'Thunderstorm with hail'),
+      99: ('Temporale con grandine forte', 'Thunderstorm with heavy hail'),
+    };
+    final value = descriptions[code];
+    if (value == null) {
+      return _localized('Condizioni variabili', 'Variable conditions');
+    }
+    return _isEnglish ? value.$2 : value.$1;
   }
 
   String _getWeatherIconUrl(int code, bool isDaylight) {

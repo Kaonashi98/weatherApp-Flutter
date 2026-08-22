@@ -19,6 +19,12 @@ android {
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
+    lint {
+        // Flutter rigenera local.properties su Windows in un formato accettato
+        // da Gradle ma segnalato da Android Lint. Il file è locale e ignorato.
+        disable += "PropertyEscape"
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -48,6 +54,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Mantiene la build locale separata da quella firmata da Google Play.
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")

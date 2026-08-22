@@ -14,7 +14,7 @@
 
 - [x] Informativa completata con identità e contatti.
 - [x] Pagina HTML aggiornata pronta in `play_store/privacy-policy.html`.
-- [ ] Ripubblicare la pagina HTTPS `https://weather-app-blond-six-70.vercel.app/privacy.html`: il testo online non dichiara ancora la cronologia locale delle ultime cinque città.
+- [ ] Ripubblicare `play_store/privacy-policy.html` sulla pagina HTTPS `https://weather-app-blond-six-70.vercel.app/privacy.html` e verificarla in una finestra privata.
 - [ ] Inserire lo stesso URL nella Play Console.
 - [x] Accesso a privacy, fonti e licenze reintrodotto sotto l'elenco delle città e verificato sull'emulatore.
 - [ ] Compilare e verificare la dichiarazione Data safety.
@@ -25,8 +25,8 @@
 
 - [x] Icona Play 512 × 512 PNG, massimo 1 MB.
 - [x] Feature graphic 1024 × 500 PNG/JPEG.
-- [x] Quattro screenshot telefono distinti 1080 x 1920 rigenerati dalla build release e verificati visivamente il 18 agosto 2026 (Pixel 8 mantenuto a 1080 x 2400; ritaglio 9:16 applicato soltanto ai PNG; hash differenti).
-- [x] Descrizione breve e completa.
+- [x] Otto screenshot aggiornati (quattro IT e quattro EN) catturati dalla build release 1.2.0+6 e verificati visivamente il 22 agosto 2026; set finali in `assets/screenshots/it` e `assets/screenshots/en`.
+- [x] Descrizioni italiana e inglese complete e nei limiti Google Play.
 - [x] Categoria Meteo e contatti sviluppatore definiti.
 - [x] Dichiarazione annunci prevista: No.
 - [x] Prezzo: gratuita; nessuna pubblicità o acquisto in-app.
@@ -35,9 +35,9 @@
 
 ## Verifica tecnica
 
-- [x] `flutter analyze` e formattazione — nessun problema sulla build finale 1.0.0+4.
-- [x] `flutter test` — 56 test superati sulla candidata 1.0.0+4 il 18 agosto 2026.
-- [x] `flutter build appbundle --release` — AAB firmato finale rigenerato il 18 agosto 2026 dopo l'aggiornamento di privacy e attribuzioni.
+- [x] Formattazione verificata, `flutter analyze` senza problemi e tutti gli 80 test superati sulla candidata 1.2.0+6.
+- [x] Android `lintRelease` corretto: nessun errore applicativo; il falso positivo `PropertyEscape` sul `local.properties` generato da Flutter è escluso esplicitamente.
+- [x] `flutter build appbundle --release` — AAB definitivo 1.2.0+6 rigenerato il 22 agosto 2026.
 - [x] Firma AAB e certificato upload verificati; certificato pubblico esportato.
 - [x] Target API 36 e allineamento 16 KB verificati sugli artefatti release.
 - [x] APK release x86_64 installato e verificato visivamente sull'emulatore, anche a 720 × 1280 con font di sistema al 160%.
@@ -52,5 +52,5 @@
 - [ ] Controllare Pre-launch report e App Bundle Explorer.
 - [ ] Correggere eventuali avvisi Play Console.
 - [x] Test chiuso completato con 12 tester e accesso alla produzione concesso da Google Play il 18 agosto 2026.
-- [x] Note e pacchetto definitivo della versione 1.0.0+4 verificati.
+- [x] Note, hash e pacchetto definitivo della versione 1.2.0+6 verificati.
 - [ ] Promuovere in produzione solo dopo esito positivo dei controlli.
