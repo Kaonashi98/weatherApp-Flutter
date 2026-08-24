@@ -408,6 +408,10 @@ void main() {
     expect(weather.hourlyForecast[23].localDateTime, DateTime(2026, 8, 19, 10));
     expect(weather.weatherCode, 0);
     expect(weather.description, 'Sereno');
+    expect(weather.sunRise, '2026-08-18T06:20');
+    expect(weather.sunSet, '2026-08-18T20:05');
+    expect(weather.sunRiseLabel, '06:20');
+    expect(weather.sunSetLabel, '20:05');
     expect(weather.dailyForecast, hasLength(7));
     expect(
       weather.dailyForecast.map((item) => item.dayLabel),
@@ -457,6 +461,112 @@ void main() {
     expect(atNextHour.hourlyForecast.first.timeLabel, '12:00');
     expect(atNextHour.hourlyForecast[23].timeLabel, '11:00');
   });
+
+  test(
+    'rifiuta dati correnti obbligatori mancanti invece di mostrare zero',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(server.close);
+      server.listen(
+        (request) => _serveWeatherResponse(request, {
+          'utc_offset_seconds': 0,
+          'current': {
+            'time': '2026-08-18T08:00',
+            'temperature_2m': null,
+            'relative_humidity_2m': 55,
+            'cloud_cover': 10,
+            'wind_speed_10m': 8,
+            'weather_code': 0,
+            'is_day': 1,
+          },
+        }),
+      );
+      final baseUrl = 'http://127.0.0.1:${server.port}';
+      final service = WeatherService(
+        geocodingUrl: '$baseUrl/search',
+        forecastUrl: '$baseUrl/forecast',
+        astronomyUrl: '$baseUrl/astronomy',
+      );
+      addTearDown(service.dispose);
+
+      expect(
+        service.getWeather('Roma'),
+        throwsA(isA<WeatherInvalidResponseException>()),
+      );
+    },
+  );
+
+  test('mantiene allineate le serie orarie quando un valore è null', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    server.listen(
+      (request) => _serveWeatherResponse(request, {
+        'utc_offset_seconds': 0,
+        'current': {
+          'time': '2026-08-18T08:00',
+          'temperature_2m': 20,
+          'relative_humidity_2m': 55,
+          'cloud_cover': 10,
+          'wind_speed_10m': 8,
+          'weather_code': 0,
+          'is_day': 1,
+        },
+        'hourly': {
+          'time': ['2026-08-18T09:00', '2026-08-18T10:00', '2026-08-18T11:00'],
+          'temperature_2m': [10, null, 30],
+          'precipitation_probability': [0, 50, 100],
+          'weather_code': [0, 61, 95],
+          'is_day': [1, 1, 1],
+        },
+      }),
+    );
+    final baseUrl = 'http://127.0.0.1:${server.port}';
+    final service = WeatherService(
+      geocodingUrl: '$baseUrl/search',
+      forecastUrl: '$baseUrl/forecast',
+      astronomyUrl: '$baseUrl/astronomy',
+      now: () => DateTime.utc(2026, 8, 18, 8),
+    );
+    addTearDown(service.dispose);
+
+    final weather = await service.getWeather('Roma');
+
+    expect(weather.hourlyForecast.map((item) => item.temperature), [10, 30]);
+    expect(
+      weather.hourlyForecast.map((item) => item.precipitationProbability),
+      [0, 100],
+    );
+    expect(weather.hourlyForecast.last.description, 'Temporale');
+  });
+}
+
+Future<void> _serveWeatherResponse(
+  HttpRequest request,
+  Map<String, dynamic> forecast,
+) async {
+  request.response.headers.contentType = ContentType.json;
+  if (request.uri.path == '/search') {
+    request.response.write(
+      jsonEncode({
+        'results': [
+          {
+            'id': 3169070,
+            'name': 'Roma',
+            'latitude': 41.9,
+            'longitude': 12.5,
+            'country': 'Italia',
+            'country_code': 'IT',
+            'admin1': 'Lazio',
+          },
+        ],
+      }),
+    );
+  } else if (request.uri.path == '/forecast') {
+    request.response.write(jsonEncode(forecast));
+  } else {
+    request.response.write('{"properties": {}}');
+  }
+  await request.response.close();
 }
 
 String _isoHour(DateTime value) =>

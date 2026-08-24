@@ -71,6 +71,28 @@ void main() {
     expect(languageRepository.mode, AppLanguageMode.english);
   });
 
+  testWidgets('le impostazioni scorrono su schermo piccolo con testo grande', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      WeatherApp(recentCitiesRepository: _MemoryRecentCitiesRepository()),
+    );
+    await tester.tap(find.byKey(const ValueKey('settings-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Impostazioni'), findsOneWidget);
+    await tester.ensureVisible(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('English').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('traduce le città recenti quando cambia la lingua', (
     tester,
   ) async {
@@ -99,6 +121,36 @@ void main() {
     expect(find.text('Milan, Lombardy, Italy'), findsOneWidget);
     expect(recent.cities.single.languageCode, 'en');
     expect(recent.cities.single.sourceId, 1);
+  });
+
+  testWidgets('ignora una localizzazione lenta della lingua precedente', (
+    tester,
+  ) async {
+    final recent = _MemoryRecentCitiesRepository(['Milano, Lombardia, Italia']);
+    final service = _RacingLocalizedWeatherService();
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      WeatherApp(
+        initialLanguageMode: AppLanguageMode.italian,
+        appLanguageRepository: _MemoryAppLanguageRepository(
+          AppLanguageMode.italian,
+        ),
+        recentCitiesRepository: recent,
+        weatherService: service,
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('settings-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(find.text('Milan, Lombardy, Italy'), findsOneWidget);
+
+    service.completeItalian();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Milan, Lombardy, Italy'), findsOneWidget);
+    expect(find.text('Milano, Lombardia, Italia'), findsNothing);
   });
 
   testWidgets('mostra la schermata meteo iniziale', (tester) async {
@@ -241,6 +293,34 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('modificare la città annulla anche lo stato di caricamento', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final service = _DelayedSearchWeatherService();
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      WeatherApp(
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+        weatherService: service,
+      ),
+    );
+
+    await tester.enterText(find.byType(TextField), 'Roma');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Cerca'));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('loading')), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Milano');
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('loading')), findsNothing);
+  });
 
   testWidgets('permette di cancellare il testo e chiudere la tastiera', (
     tester,
@@ -568,10 +648,48 @@ class _LocalizedSavedLocationsWeatherService extends WeatherService {
   }
 }
 
+class _RacingLocalizedWeatherService
+    extends _LocalizedSavedLocationsWeatherService {
+  final Completer<SavedLocation> _italian = Completer<SavedLocation>();
+
+  @override
+  Future<SavedLocation> localizeSavedLocation(SavedLocation location) {
+    if (languageCode == 'it') return _italian.future;
+    return super.localizeSavedLocation(location);
+  }
+
+  void completeItalian() {
+    if (_italian.isCompleted) return;
+    _italian.complete(
+      const SavedLocation(
+        sourceId: 1,
+        name: 'Milano',
+        country: 'Italia',
+        admin1: 'Lombardia',
+        countryCode: 'IT',
+        latitude: 45.4642,
+        longitude: 9.19,
+        label: 'Milano, Lombardia, Italia',
+        languageCode: 'it',
+      ),
+    );
+  }
+}
+
 class _DelayedSuggestionWeatherService extends _SuggestionWeatherService {
   final Completer<WeatherViewModel> _weather = Completer<WeatherViewModel>();
 
   @override
   Future<WeatherViewModel> getWeatherForSuggestion(CitySuggestion suggestion) =>
       _weather.future;
+}
+
+class _DelayedSearchWeatherService extends WeatherService {
+  final Completer<WeatherViewModel> _weather = Completer<WeatherViewModel>();
+
+  @override
+  Future<List<CitySuggestion>> searchCities(String query) async => const [];
+
+  @override
+  Future<WeatherViewModel> getWeather(String city) => _weather.future;
 }

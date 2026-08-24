@@ -82,6 +82,17 @@ void main() {
       'Milano, Italia',
     ]);
   });
+
+  test('serializza salvataggi concorrenti senza perdere città', () async {
+    final store = RecentCitiesStore(preferences: _DelayedMemoryPreferences());
+
+    await Future.wait([
+      store.remember(SavedLocation.legacy('Roma, Italia')),
+      store.remember(SavedLocation.legacy('Milano, Italia')),
+    ]);
+
+    expect(_labels(await store.load()), ['Milano, Italia', 'Roma, Italia']);
+  });
 }
 
 List<String> _labels(List<SavedLocation> locations) =>
@@ -104,5 +115,13 @@ class _MemoryPreferences implements RecentCitiesPreferences {
   @override
   Future<void> setStringList(String key, List<String> value) async {
     _values[key] = List.of(value);
+  }
+}
+
+class _DelayedMemoryPreferences extends _MemoryPreferences {
+  @override
+  Future<List<String>?> getStringList(String key) async {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    return super.getStringList(key);
   }
 }

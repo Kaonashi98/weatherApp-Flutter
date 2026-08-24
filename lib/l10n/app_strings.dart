@@ -83,6 +83,18 @@ class AppStrings {
     'Il servizio meteo non è disponibile. Riprova tra poco.',
     'The weather service is unavailable. Please try again shortly.',
   );
+  String get requestTimedOut => text(
+    'Il servizio meteo non ha risposto in tempo. Riprova tra poco.',
+    'The weather service did not respond in time. Please try again shortly.',
+  );
+  String get unexpectedError => text(
+    'Si è verificato un errore inatteso. Riprova tra poco.',
+    'An unexpected error occurred. Please try again shortly.',
+  );
+  String get dataMayBeOutdated => text(
+    'Aggiornamento non riuscito: i dati mostrati potrebbero non essere recenti.',
+    'Update failed: the displayed data may be out of date.',
+  );
   String get cityNotFound => text(
     'Città non trovata. Controlla il nome oppure prova con un nome più specifico.',
     'City not found. Check the name or try a more specific search.',

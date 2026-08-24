@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -23,6 +24,8 @@ class WeatherScreen extends StatefulWidget {
     this.favoriteCitiesRepository,
     required this.languageMode,
     required this.onLanguageChanged,
+    this.now,
+    this.refreshTtl = const Duration(minutes: 15),
   });
 
   final RecentCitiesRepository? recentCitiesRepository;
@@ -30,6 +33,8 @@ class WeatherScreen extends StatefulWidget {
   final FavoriteCitiesRepository? favoriteCitiesRepository;
   final AppLanguageMode languageMode;
   final ValueChanged<AppLanguageMode> onLanguageChanged;
+  final DateTime Function()? now;
+  final Duration refreshTtl;
 
   @override
   State<WeatherScreen> createState() => _WeatherScreenState();
@@ -51,6 +56,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
   CitySuggestion? _selectedSuggestion;
   Timer? _suggestionTimer;
   Timer? _clockTimer;
+  Timer? _refreshTimer;
   AppLifecycleListener? _lifecycleListener;
   bool _ownsWeatherService = false;
   bool _isLoading = false;
@@ -62,6 +68,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
   int _weatherRequestId = 0;
   String? _activeLanguageCode;
   int _savedLocationsRefreshId = 0;
+  late final DateTime Function() _now;
+  final ValueNotifier<WeatherViewModel?> _liveWeather = ValueNotifier(null);
+  DateTime? _weatherFetchedAt;
+  Future<void>? _refreshFuture;
+  bool _isWeatherDataStale = false;
 
   @override
   void initState() {
@@ -72,11 +83,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
         widget.favoriteCitiesRepository ?? FavoriteCitiesStore();
     _ownsWeatherService = widget.weatherService == null;
     _weatherService = widget.weatherService ?? WeatherService();
+    _now = widget.now ?? DateTime.now;
     _lifecycleListener = AppLifecycleListener(
       onStateChange: _handleLifecycleChange,
     );
-    unawaited(_loadRecentCities());
-    unawaited(_loadFavoriteCities());
   }
 
   @override
@@ -84,10 +94,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
     super.didChangeDependencies();
     final languageCode = context.strings.languageCode;
     if (_activeLanguageCode == languageCode) return;
-    final hadActiveLanguage = _activeLanguageCode != null;
     _activeLanguageCode = languageCode;
     _weatherService.setLanguageCode(languageCode);
-    if (hadActiveLanguage) unawaited(_refreshSavedLocations());
+    final refreshId = ++_savedLocationsRefreshId;
+    unawaited(_loadSavedLocations(languageCode, refreshId));
   }
 
   @override
@@ -95,8 +105,10 @@ class _WeatherScreenState extends State<WeatherScreen> {
     _cityController.dispose();
     _cityFocusNode.dispose();
     _isWeatherPanelScrolling.dispose();
+    _liveWeather.dispose();
     _suggestionTimer?.cancel();
     _clockTimer?.cancel();
+    _refreshTimer?.cancel();
     _lifecycleListener?.dispose();
     if (_ownsWeatherService) _weatherService.dispose();
     super.dispose();
@@ -106,10 +118,14 @@ class _WeatherScreenState extends State<WeatherScreen> {
   /// consumerebbe batteria senza che nessuno veda il risultato.
   void _handleLifecycleChange(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (_weather != null) _startClock();
+      if (_weather != null) {
+        _startClock();
+        unawaited(_refreshWeatherIfStale());
+      }
       return;
     }
     _clockTimer?.cancel();
+    _refreshTimer?.cancel();
   }
 
   Future<void> _getWeather() async {
@@ -127,6 +143,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
     _cityFocusNode.unfocus();
     _suggestionTimer?.cancel();
+    _clockTimer?.cancel();
+    _refreshTimer?.cancel();
     final requestId = ++_weatherRequestId;
     setState(() {
       _isLoading = true;
@@ -148,16 +166,16 @@ class _WeatherScreenState extends State<WeatherScreen> {
         _weather = data;
         _isLoading = false;
         _isWeatherPanelOpen = true;
+        _weatherFetchedAt = _now();
+        _isWeatherDataStale = false;
       });
+      _liveWeather.value = data;
       unawaited(_rememberCity(data));
       _startClock();
+      _scheduleRefresh();
     } catch (error) {
       if (!mounted || requestId != _weatherRequestId) return;
-      final message = error is WeatherConnectionException
-          ? context.strings.noConnection
-          : error is WeatherServiceException
-          ? context.strings.serviceUnavailable
-          : context.strings.cityNotFound;
+      final message = _weatherErrorMessage(error);
       if (error is WeatherConnectionException) {
         _resetSearchPanel(errorMessage: message);
         return;
@@ -167,10 +185,26 @@ class _WeatherScreenState extends State<WeatherScreen> {
         _weather = null;
         _isLoading = false;
         _isWeatherPanelOpen = false;
+        _isWeatherDataStale = false;
         _errorMessage = message;
       });
       _clockTimer?.cancel();
+      _refreshTimer?.cancel();
+      _liveWeather.value = null;
+      _weatherFetchedAt = null;
     }
+  }
+
+  String _weatherErrorMessage(Object error) {
+    if (error is WeatherNotFoundException) return context.strings.cityNotFound;
+    if (error is WeatherTimeoutException)
+      return context.strings.requestTimedOut;
+    if (error is WeatherConnectionException)
+      return context.strings.noConnection;
+    if (error is WeatherServiceException) {
+      return context.strings.serviceUnavailable;
+    }
+    return context.strings.unexpectedError;
   }
 
   void _showValidation(String message) {
@@ -180,9 +214,14 @@ class _WeatherScreenState extends State<WeatherScreen> {
       _isSuggesting = false;
       _weather = null;
       _isWeatherPanelOpen = false;
+      _isLoading = false;
+      _isWeatherDataStale = false;
       _errorMessage = message;
     });
     _clockTimer?.cancel();
+    _refreshTimer?.cancel();
+    _liveWeather.value = null;
+    _weatherFetchedAt = null;
   }
 
   void _onCityChanged(String value) {
@@ -192,7 +231,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
       _errorMessage = '';
       _weather = null;
       _isWeatherPanelOpen = false;
+      _isLoading = false;
+      _isWeatherDataStale = false;
     });
+    _liveWeather.value = null;
+    _refreshTimer?.cancel();
     _queueSuggestions(value);
   }
 
@@ -219,7 +262,11 @@ class _WeatherScreenState extends State<WeatherScreen> {
       _errorMessage = '';
       _weather = null;
       _isWeatherPanelOpen = false;
+      _isLoading = false;
+      _isWeatherDataStale = false;
     });
+    _liveWeather.value = null;
+    _refreshTimer?.cancel();
   }
 
   void _queueSuggestions(String value) {
@@ -319,15 +366,66 @@ class _WeatherScreenState extends State<WeatherScreen> {
     _getWeather();
   }
 
-  Future<void> _loadRecentCities() async {
+  Future<void> _loadSavedLocations(String languageCode, int refreshId) async {
+    final recentFuture = _loadAndLocalizeRecent(languageCode);
+    final favoritesFuture = _loadAndLocalizeFavorites(languageCode);
+    final recent = await recentFuture;
+    if (recent != null &&
+        mounted &&
+        refreshId == _savedLocationsRefreshId &&
+        _activeLanguageCode == languageCode) {
+      setState(() => _recentCities = recent);
+      unawaited(_persistRecentLocations(recent));
+    }
+    final favorites = await favoritesFuture;
+    if (favorites != null &&
+        mounted &&
+        refreshId == _savedLocationsRefreshId &&
+        _activeLanguageCode == languageCode) {
+      setState(() => _favoriteCities = favorites);
+      unawaited(_persistFavoriteLocations(favorites));
+    }
+  }
+
+  Future<List<SavedLocation>?> _loadAndLocalizeRecent(
+    String languageCode,
+  ) async {
     try {
-      final stored = await _recentCitiesRepository.load();
-      final cities = await _localizeLocations(stored);
-      if (!mounted) return;
-      setState(() => _recentCities = cities);
-      await _recentCitiesRepository.replaceAll(cities);
+      return _localizeLocations(
+        await _recentCitiesRepository.load(),
+        languageCode,
+      );
     } catch (_) {
-      // La cronologia è una comodità: un errore locale non blocca il meteo.
+      return null;
+    }
+  }
+
+  Future<List<SavedLocation>?> _loadAndLocalizeFavorites(
+    String languageCode,
+  ) async {
+    try {
+      return _localizeLocations(
+        await _favoriteCitiesRepository.load(),
+        languageCode,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _persistRecentLocations(List<SavedLocation> locations) async {
+    try {
+      await _recentCitiesRepository.replaceAll(locations);
+    } catch (_) {
+      // La UI resta utilizzabile anche se il dispositivo rifiuta il salvataggio.
+    }
+  }
+
+  Future<void> _persistFavoriteLocations(List<SavedLocation> locations) async {
+    try {
+      await _favoriteCitiesRepository.replaceAll(locations);
+    } catch (_) {
+      // La UI resta utilizzabile anche se il dispositivo rifiuta il salvataggio.
     }
   }
 
@@ -350,17 +448,6 @@ class _WeatherScreenState extends State<WeatherScreen> {
       await _recentCitiesRepository.clear();
     } catch (_) {
       // La ricerca meteo continua a funzionare anche senza memoria locale.
-    }
-  }
-
-  Future<void> _loadFavoriteCities() async {
-    try {
-      final stored = await _favoriteCitiesRepository.load();
-      final cities = await _localizeLocations(stored);
-      if (mounted) setState(() => _favoriteCities = cities);
-      await _favoriteCitiesRepository.replaceAll(cities);
-    } catch (_) {
-      // I preferiti non devono mai impedire la consultazione del meteo.
     }
   }
 
@@ -399,9 +486,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
 
   Future<List<SavedLocation>> _localizeLocations(
     List<SavedLocation> locations,
+    String languageCode,
   ) async {
-    final languageCode = _activeLanguageCode;
-    if (languageCode == null) return locations;
     return Future.wait(
       locations.map((location) async {
         if (location.languageCode == languageCode &&
@@ -415,29 +501,6 @@ class _WeatherScreenState extends State<WeatherScreen> {
         }
       }),
     );
-  }
-
-  Future<void> _refreshSavedLocations() async {
-    final refreshId = ++_savedLocationsRefreshId;
-    final localized = await Future.wait([
-      _localizeLocations(_recentCities),
-      _localizeLocations(_favoriteCities),
-    ]);
-    final recent = localized[0];
-    final favorites = localized[1];
-    if (!mounted || refreshId != _savedLocationsRefreshId) return;
-    setState(() {
-      _recentCities = recent;
-      _favoriteCities = favorites;
-    });
-    try {
-      await Future.wait([
-        _recentCitiesRepository.replaceAll(recent),
-        _favoriteCitiesRepository.replaceAll(favorites),
-      ]);
-    } catch (_) {
-      // La lingua visibile resta aggiornata anche se il salvataggio locale fallisce.
-    }
   }
 
   void _showSearchPanel() {
@@ -458,16 +521,87 @@ class _WeatherScreenState extends State<WeatherScreen> {
       _suggestions = [];
       _selectedSuggestion = null;
       _errorMessage = errorMessage;
+      _isWeatherDataStale = false;
     });
+    _liveWeather.value = null;
+    _weatherFetchedAt = null;
+    _refreshTimer?.cancel();
     _isWeatherPanelScrolling.value = false;
   }
 
   void _startClock() {
     _clockTimer?.cancel();
+    final current = _weather;
+    if (current == null) return;
+    _liveWeather.value = _weatherService.refreshLiveFields(current);
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _weather == null) return;
-      setState(() => _weather = _weatherService.refreshLiveFields(_weather!));
+      final updated = _weatherService.refreshLiveFields(
+        _liveWeather.value ?? _weather!,
+      );
+      _liveWeather.value = updated;
+      if (updated.hourlyForecast.length != _weather!.hourlyForecast.length) {
+        setState(() => _weather = updated);
+      }
     });
+  }
+
+  void _scheduleRefresh() {
+    _refreshTimer?.cancel();
+    if (_weather == null || widget.refreshTtl <= Duration.zero) return;
+    final fetchedAt = _weatherFetchedAt;
+    final elapsed = fetchedAt == null
+        ? Duration.zero
+        : _now().difference(fetchedAt);
+    final remaining = widget.refreshTtl - elapsed;
+    final delay = remaining > Duration.zero ? remaining : Duration.zero;
+    _refreshTimer = Timer(delay, () {
+      unawaited(_refreshWeatherIfStale(force: true));
+    });
+  }
+
+  Future<void> _refreshWeatherIfStale({bool force = false}) {
+    final weather = _weather;
+    final fetchedAt = _weatherFetchedAt;
+    if (weather == null || _isLoading) return Future.value();
+    if (!force &&
+        fetchedAt != null &&
+        _now().difference(fetchedAt) < widget.refreshTtl) {
+      _scheduleRefresh();
+      return Future.value();
+    }
+    return _refreshFuture ??= _performAutomaticRefresh(
+      weather,
+    ).whenComplete(() => _refreshFuture = null);
+  }
+
+  Future<void> _performAutomaticRefresh(WeatherViewModel previous) async {
+    final requestId = ++_weatherRequestId;
+    try {
+      final updated = await _weatherService.getWeatherForSavedLocation(
+        previous.savedLocation,
+      );
+      if (!mounted || requestId != _weatherRequestId || _weather == null) {
+        return;
+      }
+      setState(() {
+        _weather = updated;
+        _weatherFetchedAt = _now();
+        _isWeatherDataStale = false;
+      });
+      _liveWeather.value = updated;
+      _startClock();
+      _scheduleRefresh();
+    } catch (_) {
+      if (!mounted || requestId != _weatherRequestId || _weather == null) {
+        return;
+      }
+      setState(() => _isWeatherDataStale = true);
+      _refreshTimer?.cancel();
+      _refreshTimer = Timer(const Duration(minutes: 2), () {
+        unawaited(_refreshWeatherIfStale(force: true));
+      });
+    }
   }
 
   Future<void> _showLegalInformation() {
@@ -557,7 +691,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
       showDragHandle: true,
       isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -637,23 +771,25 @@ class _WeatherScreenState extends State<WeatherScreen> {
         body: Stack(
           children: [
             Positioned.fill(
-              child: ValueListenableBuilder<bool>(
-                valueListenable: _isWeatherPanelScrolling,
-                child: RepaintBoundary(
-                  key: const ValueKey('weather-scene-repaint-boundary'),
-                  child: WeatherScene(
-                    theme: sceneTheme,
-                    orbTop: orbTop,
-                    isDaylight: weather?.isDaylight,
-                    cloudCover: weather?.cloudCover ?? 0,
-                  ),
-                ),
-                builder: (context, isScrolling, scene) {
-                  return TickerMode(
-                    // Qualunque scena resta congelata durante lo scroll: il
-                    // contenuto riceve l'intero budget grafico del dispositivo.
-                    enabled: !isScrolling,
-                    child: scene!,
+              child: ValueListenableBuilder<WeatherViewModel?>(
+                valueListenable: _liveWeather,
+                builder: (context, liveWeather, _) {
+                  final displayed = liveWeather ?? weather;
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: _isWeatherPanelScrolling,
+                    child: RepaintBoundary(
+                      key: const ValueKey('weather-scene-repaint-boundary'),
+                      child: WeatherScene(
+                        theme: displayed?.theme ?? sceneTheme,
+                        orbTop: displayed == null
+                            ? orbTop
+                            : _weatherService.solarOrbTop(displayed),
+                        isDaylight: displayed?.isDaylight,
+                        cloudCover: displayed?.cloudCover ?? 0,
+                      ),
+                    ),
+                    builder: (context, isScrolling, scene) =>
+                        TickerMode(enabled: !isScrolling, child: scene!),
                   );
                 },
               ),
@@ -1404,6 +1540,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
             : _WeatherCard(
                 key: const ValueKey('weather'),
                 weather: _weather!,
+                liveWeather: _liveWeather,
+                isDataStale: _isWeatherDataStale,
                 isDesktop: isDesktop,
                 onBack: isOverlay ? _showSearchPanel : null,
                 isFavorite: _isFavorite(_weather!.savedLocation),
@@ -1444,6 +1582,8 @@ class _WeatherCard extends StatefulWidget {
   const _WeatherCard({
     super.key,
     required this.weather,
+    required this.liveWeather,
+    required this.isDataStale,
     required this.isDesktop,
     required this.isFavorite,
     required this.onToggleFavorite,
@@ -1452,6 +1592,8 @@ class _WeatherCard extends StatefulWidget {
   });
 
   final WeatherViewModel weather;
+  final ValueListenable<WeatherViewModel?> liveWeather;
+  final bool isDataStale;
   final bool isDesktop;
   final bool isFavorite;
   final VoidCallback onToggleFavorite;
@@ -1618,9 +1760,21 @@ class _WeatherCardState extends State<_WeatherCard> {
           Align(alignment: Alignment.centerLeft, child: conditionBadge),
           const SizedBox(height: 12),
         ],
-        _TemperatureSummary(weather: weather, isDesktop: widget.isDesktop),
+        _TemperatureSummary(
+          weather: weather,
+          liveWeather: widget.liveWeather,
+          isDesktop: widget.isDesktop,
+        ),
         SizedBox(height: widget.isDesktop ? 14 : 10),
-        _DetailsList(weather: weather, isMobile: isMobile),
+        _DetailsList(
+          weather: weather,
+          liveWeather: widget.liveWeather,
+          isMobile: isMobile,
+        ),
+        if (widget.isDataStale) ...[
+          const SizedBox(height: 12),
+          _StaleWeatherNotice(message: context.strings.dataMayBeOutdated),
+        ],
         const SizedBox(height: 12),
         const _WeatherAttribution(),
       ],
@@ -1640,6 +1794,10 @@ class _WeatherCardState extends State<_WeatherCard> {
             forecast: weather.dailyForecast,
             locationLabel: weather.locationLabel,
           ),
+        if (widget.isDataStale) ...[
+          const SizedBox(height: 12),
+          _StaleWeatherNotice(message: context.strings.dataMayBeOutdated),
+        ],
         const SizedBox(height: 12),
         const _WeatherAttribution(),
       ],
@@ -1765,6 +1923,40 @@ class _WeatherViewSelector extends StatelessWidget {
   }
 }
 
+class _StaleWeatherNotice extends StatelessWidget {
+  const _StaleWeatherNotice({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const ValueKey('stale-weather-notice'),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF7D6),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFE8C65A)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.info_outline_rounded, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _WeatherAttribution extends StatelessWidget {
   const _WeatherAttribution();
 
@@ -1808,9 +2000,14 @@ class _WeatherAttribution extends StatelessWidget {
 }
 
 class _TemperatureSummary extends StatelessWidget {
-  const _TemperatureSummary({required this.weather, required this.isDesktop});
+  const _TemperatureSummary({
+    required this.weather,
+    required this.liveWeather,
+    required this.isDesktop,
+  });
 
   final WeatherViewModel weather;
+  final ValueListenable<WeatherViewModel?> liveWeather;
   final bool isDesktop;
 
   @override
@@ -1839,27 +2036,36 @@ class _TemperatureSummary extends StatelessWidget {
             ),
           ),
         ),
-        Container(
-          width: isDesktop ? 132 : 96,
-          height: isDesktop ? 132 : 96,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(isDesktop ? 34 : 24),
-            border: Border.all(color: Colors.white.withValues(alpha: .55)),
-            color: Colors.white.withValues(alpha: .42),
-          ),
-          child: Semantics(
-            label: weather.description,
-            image: true,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(isDesktop ? 34 : 24),
-              child: Image.asset(
-                weather.iconUrl,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    const Icon(Icons.cloud, size: 62, color: Color(0xFF2563EB)),
+        ValueListenableBuilder<WeatherViewModel?>(
+          valueListenable: liveWeather,
+          builder: (context, live, _) {
+            final displayed = live ?? weather;
+            return Container(
+              width: isDesktop ? 132 : 96,
+              height: isDesktop ? 132 : 96,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(isDesktop ? 34 : 24),
+                border: Border.all(color: Colors.white.withValues(alpha: .55)),
+                color: Colors.white.withValues(alpha: .42),
               ),
-            ),
-          ),
+              child: Semantics(
+                label: displayed.description,
+                image: true,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(isDesktop ? 34 : 24),
+                  child: Image.asset(
+                    displayed.iconUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => const Icon(
+                      Icons.cloud,
+                      size: 62,
+                      color: Color(0xFF2563EB),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );
@@ -3418,9 +3624,14 @@ String _decimal(double? value) {
 }
 
 class _DetailsList extends StatelessWidget {
-  const _DetailsList({required this.weather, required this.isMobile});
+  const _DetailsList({
+    required this.weather,
+    required this.liveWeather,
+    required this.isMobile,
+  });
 
   final WeatherViewModel weather;
+  final ValueListenable<WeatherViewModel?> liveWeather;
   final bool isMobile;
 
   @override
@@ -3436,11 +3647,14 @@ class _DetailsList extends StatelessWidget {
         value: '${weather.windSpeed} km/h',
         compact: isMobile,
       ),
-      _DetailTile(
-        label: context.strings.localTime,
-        value: weather.localDateTime,
-        compact: isMobile,
-        smallValue: true,
+      ValueListenableBuilder<WeatherViewModel?>(
+        valueListenable: liveWeather,
+        builder: (context, live, _) => _DetailTile(
+          label: context.strings.localTime,
+          value: (live ?? weather).localDateTime,
+          compact: isMobile,
+          smallValue: true,
+        ),
       ),
       _DetailTile(
         label: context.strings.sunrise,

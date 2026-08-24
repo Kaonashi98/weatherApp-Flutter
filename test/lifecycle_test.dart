@@ -118,6 +118,64 @@ void main() {
 
     expect(service.disposed, isFalse);
   });
+
+  testWidgets('mantiene i dati e segnala un refresh automatico fallito', (
+    tester,
+  ) async {
+    final service = _FailingRefreshWeatherService();
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      WeatherApp(
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+        weatherService: service,
+        weatherRefreshTtl: const Duration(seconds: 1),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'Roma');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Cerca'));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Roma, Lazio, Italia'), findsWidgets);
+
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(service.savedLocationRefreshCount, 1);
+    expect(find.text('Roma, Lazio, Italia'), findsWidgets);
+    expect(find.byKey(const ValueKey('stale-weather-notice')), findsOneWidget);
+  });
+
+  testWidgets('al rientro pianifica soltanto il TTL residuo', (tester) async {
+    var now = DateTime(2026, 8, 24, 10);
+    final service = _SuccessfulRefreshWeatherService();
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      WeatherApp(
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+        weatherService: service,
+        now: () => now,
+        weatherRefreshTtl: const Duration(seconds: 10),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'Roma');
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.text('Cerca'));
+    await tester.pump(const Duration(milliseconds: 400));
+    await _changeLifecycle(tester, const [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]);
+    now = now.add(const Duration(seconds: 9));
+    await _changeLifecycle(tester, const [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
+
+    await tester.pump(const Duration(seconds: 2));
+
+    expect(service.savedLocationRefreshCount, 1);
+  });
 }
 
 /// Invia lo stesso messaggio di piattaforma che il motore Flutter riceve dal
@@ -166,6 +224,30 @@ class _CountingWeatherService extends WeatherService {
   void dispose() {
     disposed = true;
     super.dispose();
+  }
+}
+
+class _FailingRefreshWeatherService extends _CountingWeatherService {
+  int savedLocationRefreshCount = 0;
+
+  @override
+  Future<WeatherViewModel> getWeatherForSavedLocation(
+    SavedLocation location,
+  ) async {
+    savedLocationRefreshCount++;
+    throw const WeatherConnectionException();
+  }
+}
+
+class _SuccessfulRefreshWeatherService extends _CountingWeatherService {
+  int savedLocationRefreshCount = 0;
+
+  @override
+  Future<WeatherViewModel> getWeatherForSavedLocation(
+    SavedLocation location,
+  ) async {
+    savedLocationRefreshCount++;
+    return _sample;
   }
 }
 

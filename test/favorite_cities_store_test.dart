@@ -32,6 +32,22 @@ void main() {
     expect(saved.first.label, 'Città 9, Italia');
     expect(saved.last.label, 'Città 2, Italia');
   });
+
+  test('serializza toggle concorrenti senza perdere preferiti', () async {
+    final store = FavoriteCitiesStore(
+      preferences: _DelayedFavoritePreferences(),
+    );
+
+    await Future.wait([
+      store.toggle(_legacy('Roma, Lazio, Italia')),
+      store.toggle(_legacy('Milano, Lombardia, Italia')),
+    ]);
+
+    expect(_labels(await store.load()), [
+      'Milano, Lombardia, Italia',
+      'Roma, Lazio, Italia',
+    ]);
+  });
 }
 
 SavedLocation _legacy(String label) => SavedLocation.legacy(label);
@@ -49,5 +65,13 @@ class _MemoryFavoritePreferences implements FavoriteCitiesPreferences {
   @override
   Future<void> setStringList(String key, List<String> value) async {
     values = List.of(value);
+  }
+}
+
+class _DelayedFavoritePreferences extends _MemoryFavoritePreferences {
+  @override
+  Future<List<String>?> getStringList(String key) async {
+    await Future<void>.delayed(const Duration(milliseconds: 5));
+    return super.getStringList(key);
   }
 }

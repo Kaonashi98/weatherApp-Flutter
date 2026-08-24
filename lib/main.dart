@@ -19,6 +19,8 @@ class WeatherApp extends StatefulWidget {
     this.favoriteCitiesRepository,
     this.appLanguageRepository,
     this.initialLanguageMode = AppLanguageMode.italian,
+    this.now,
+    this.weatherRefreshTtl = const Duration(minutes: 15),
   });
 
   final RecentCitiesRepository? recentCitiesRepository;
@@ -26,6 +28,8 @@ class WeatherApp extends StatefulWidget {
   final FavoriteCitiesRepository? favoriteCitiesRepository;
   final AppLanguageRepository? appLanguageRepository;
   final AppLanguageMode initialLanguageMode;
+  final DateTime Function()? now;
+  final Duration weatherRefreshTtl;
 
   @override
   State<WeatherApp> createState() => _WeatherAppState();
@@ -84,6 +88,8 @@ class _WeatherAppState extends State<WeatherApp> {
         favoriteCitiesRepository: widget.favoriteCitiesRepository,
         languageMode: _languageMode,
         onLanguageChanged: _setLanguage,
+        now: widget.now,
+        refreshTtl: widget.weatherRefreshTtl,
       ),
     );
   }

@@ -88,7 +88,7 @@ void main() {
         expect(request.uri.queryParameters['lon'], '12.5113');
         expect(
           request.headers.value(HttpHeaders.userAgentHeader),
-          'WeatherAppFlutter/1.2 https://github.com/Kaonashi98/weatherApp-Flutter',
+          'WeatherAppFlutter/1.2 (https://github.com/Kaonashi98/weatherApp-Flutter)',
         );
       }
     },

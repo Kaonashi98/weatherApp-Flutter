@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/weather_models.dart';
@@ -40,9 +42,24 @@ class FavoriteCitiesStore implements FavoriteCitiesRepository {
   static const maxFavoriteCities = 8;
 
   final FavoriteCitiesPreferences _preferences;
+  Future<void> _operationTail = Future.value();
+
+  Future<T> _serialize<T>(Future<T> Function() operation) {
+    final completer = Completer<T>();
+    _operationTail = _operationTail.then((_) async {
+      try {
+        completer.complete(await operation());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
+  }
 
   @override
-  Future<List<SavedLocation>> load() async {
+  Future<List<SavedLocation>> load() => _serialize(_loadUnlocked);
+
+  Future<List<SavedLocation>> _loadUnlocked() async {
     final stored = await _preferences.getStringList(_storageKey) ?? [];
     final locations = _normalizeLocations(
       stored.map(SavedLocation.fromStorage),
@@ -57,13 +74,16 @@ class FavoriteCitiesStore implements FavoriteCitiesRepository {
   }
 
   @override
-  Future<List<SavedLocation>> toggle(SavedLocation city) async {
-    if (city.label.trim().isEmpty) return load();
-    final current = await load();
+  Future<List<SavedLocation>> toggle(SavedLocation city) =>
+      _serialize(() => _toggleUnlocked(city));
+
+  Future<List<SavedLocation>> _toggleUnlocked(SavedLocation city) async {
+    if (city.label.trim().isEmpty) return _loadUnlocked();
+    final current = await _loadUnlocked();
     final isSaved = current.any(
       (location) => location.stableKey == city.stableKey,
     );
-    return replaceAll(
+    return _replaceAllUnlocked(
       isSaved
           ? current
                 .where((location) => location.stableKey != city.stableKey)
@@ -73,7 +93,12 @@ class FavoriteCitiesStore implements FavoriteCitiesRepository {
   }
 
   @override
-  Future<List<SavedLocation>> replaceAll(List<SavedLocation> cities) async {
+  Future<List<SavedLocation>> replaceAll(List<SavedLocation> cities) =>
+      _serialize(() => _replaceAllUnlocked(cities));
+
+  Future<List<SavedLocation>> _replaceAllUnlocked(
+    List<SavedLocation> cities,
+  ) async {
     final updated = _normalizeLocations(
       cities,
     ).take(maxFavoriteCities).toList(growable: false);

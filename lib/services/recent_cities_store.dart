@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/weather_models.dart';
@@ -42,9 +44,24 @@ class RecentCitiesStore implements RecentCitiesRepository {
   static const maxRecentCities = 5;
 
   final RecentCitiesPreferences _preferences;
+  Future<void> _operationTail = Future.value();
+
+  Future<T> _serialize<T>(Future<T> Function() operation) {
+    final completer = Completer<T>();
+    _operationTail = _operationTail.then((_) async {
+      try {
+        completer.complete(await operation());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
+  }
 
   @override
-  Future<List<SavedLocation>> load() async {
+  Future<List<SavedLocation>> load() => _serialize(_loadUnlocked);
+
+  Future<List<SavedLocation>> _loadUnlocked() async {
     final stored = await _preferences.getStringList(_storageKey) ?? [];
     final locations = _normalizeLocations(
       stored.map(SavedLocation.fromStorage),
@@ -59,13 +76,17 @@ class RecentCitiesStore implements RecentCitiesRepository {
   }
 
   @override
-  Future<List<SavedLocation>> remember(SavedLocation city) async {
-    final existing = await load();
-    return replaceAll([city, ...existing]);
-  }
+  Future<List<SavedLocation>> remember(SavedLocation city) => _serialize(
+    () async => _replaceAllUnlocked([city, ...await _loadUnlocked()]),
+  );
 
   @override
-  Future<List<SavedLocation>> replaceAll(List<SavedLocation> cities) async {
+  Future<List<SavedLocation>> replaceAll(List<SavedLocation> cities) =>
+      _serialize(() => _replaceAllUnlocked(cities));
+
+  Future<List<SavedLocation>> _replaceAllUnlocked(
+    List<SavedLocation> cities,
+  ) async {
     final updated = _normalizeLocations(
       cities,
     ).take(maxRecentCities).toList(growable: false);
@@ -77,7 +98,7 @@ class RecentCitiesStore implements RecentCitiesRepository {
   }
 
   @override
-  Future<void> clear() => _preferences.remove(_storageKey);
+  Future<void> clear() => _serialize(() => _preferences.remove(_storageKey));
 
   List<SavedLocation> _normalizeLocations(Iterable<SavedLocation> locations) {
     final seen = <String>{};

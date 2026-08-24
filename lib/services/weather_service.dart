@@ -9,8 +9,22 @@ class WeatherConnectionException implements Exception {
   const WeatherConnectionException();
 }
 
+class WeatherTimeoutException extends WeatherConnectionException {
+  const WeatherTimeoutException();
+}
+
 class WeatherServiceException implements Exception {
   const WeatherServiceException();
+}
+
+class WeatherHttpException extends WeatherServiceException {
+  const WeatherHttpException(this.statusCode);
+
+  final int statusCode;
+}
+
+class WeatherInvalidResponseException extends WeatherServiceException {
+  const WeatherInvalidResponseException();
 }
 
 class WeatherNotFoundException implements Exception {
@@ -43,7 +57,8 @@ class WeatherService {
   static const _defaultForecastUrl = 'https://api.open-meteo.com/v1/forecast';
   static const _defaultAstronomyUrl =
       'https://api.met.no/weatherapi/sunrise/3.0';
-  static const _userAgent = 'WeatherAppFlutter/1.2 https://github.com/Kaonashi98/weatherApp-Flutter';
+  static const _userAgent =
+      'WeatherAppFlutter/1.2 (https://github.com/Kaonashi98/weatherApp-Flutter)';
 
   WeatherService({
     String? geocodingUrl,
@@ -350,8 +365,9 @@ class WeatherService {
       ),
     );
 
-    final offsetSeconds =
-        (forecast['utc_offset_seconds'] as num?)?.round() ?? 0;
+    final offsetValue = forecast['utc_offset_seconds'];
+    if (offsetValue is! num) throw const WeatherInvalidResponseException();
+    final offsetSeconds = offsetValue.round();
     final localDate = _formatDate(_getLocalNow(offsetSeconds));
     final offset = _formatOffset(offsetSeconds);
     Map<String, String?> astronomy = const {};
@@ -380,7 +396,7 @@ class WeatherService {
           .timeout(const Duration(seconds: 12));
 
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw const WeatherServiceException();
+        throw WeatherHttpException(response.statusCode);
       }
 
       return jsonDecode(body) as Map<String, dynamic>;
@@ -391,13 +407,13 @@ class WeatherService {
     } on HandshakeException {
       throw const WeatherConnectionException();
     } on TimeoutException {
-      throw const WeatherConnectionException();
+      throw const WeatherTimeoutException();
     } on HttpException {
       throw const WeatherServiceException();
     } on FormatException {
-      throw const WeatherServiceException();
+      throw const WeatherInvalidResponseException();
     } on TypeError {
-      throw const WeatherServiceException();
+      throw const WeatherInvalidResponseException();
     }
   }
 
@@ -460,9 +476,9 @@ class WeatherService {
         },
       ),
     );
-    return (json['results'] as List<dynamic>? ?? [])
-        .whereType<Map<String, dynamic>>()
-        .toList(growable: false);
+    final results = json['results'];
+    if (results is! List<dynamic>) return const [];
+    return results.whereType<Map<String, dynamic>>().toList(growable: false);
   }
 
   SavedLocation _savedLocationFromPlace(Map<String, dynamic> place) {
@@ -537,10 +553,10 @@ class WeatherService {
 
     final tomorrow = _addDaysToDate(date, 1);
     final requests = await Future.wait([
-      _getAstronomyPart(latitude, longitude, date, offset, 'sun'),
-      _getAstronomyPart(latitude, longitude, tomorrow, offset, 'sun'),
-      _getAstronomyPart(latitude, longitude, date, offset, 'moon'),
-      _getAstronomyPart(latitude, longitude, tomorrow, offset, 'moon'),
+      _safeAstronomyPart(latitude, longitude, date, offset, 'sun'),
+      _safeAstronomyPart(latitude, longitude, tomorrow, offset, 'sun'),
+      _safeAstronomyPart(latitude, longitude, date, offset, 'moon'),
+      _safeAstronomyPart(latitude, longitude, tomorrow, offset, 'moon'),
     ]);
 
     final astronomy = <String, String?>{
@@ -557,8 +573,26 @@ class WeatherService {
           _getEventTime(requests[2], 'moonset') ??
           _getEventTime(requests[3], 'moonset'),
     };
-    _astronomyCache[cacheKey] = astronomy;
+    if (astronomy.values.any((value) => value != null)) {
+      _astronomyCache[cacheKey] = astronomy;
+    }
     return astronomy;
+  }
+
+  Future<Map<String, dynamic>?> _safeAstronomyPart(
+    String latitude,
+    String longitude,
+    String date,
+    String offset,
+    String type,
+  ) async {
+    try {
+      return await _getAstronomyPart(latitude, longitude, date, offset, type);
+    } on WeatherConnectionException {
+      return null;
+    } on WeatherServiceException {
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>> _getAstronomyPart(
@@ -585,16 +619,37 @@ class WeatherService {
     Map<String, dynamic> forecast,
     Map<String, String?> astronomy,
   ) {
-    final current = forecast['current'] as Map<String, dynamic>;
-    final offsetSeconds =
-        (forecast['utc_offset_seconds'] as num?)?.round() ?? 0;
-    final cloudCover = (current['cloud_cover'] as num?)?.round() ?? 0;
-    final weatherCode = (current['weather_code'] as num?)?.round() ?? 0;
+    final currentValue = forecast['current'];
+    final offsetValue = forecast['utc_offset_seconds'];
+    if (currentValue is! Map<String, dynamic> || offsetValue is! num) {
+      throw const WeatherInvalidResponseException();
+    }
+    final current = currentValue;
+    final temperature = _requiredNum(current, 'temperature_2m');
+    final windSpeed = _requiredNum(current, 'wind_speed_10m');
+    final humidity = _requiredNum(current, 'relative_humidity_2m');
+    final cloudCover = _requiredNum(current, 'cloud_cover').round();
+    final weatherCode = _requiredNum(current, 'weather_code').round();
+    final isDayValue = _requiredNum(current, 'is_day').round();
+    final updatedAt = current['time'] is String
+        ? current['time'] as String
+        : '';
+    final offsetSeconds = offsetValue.round();
+    final resolvedAstronomy = _withForecastSunFallback(
+      astronomy,
+      forecast,
+      offsetSeconds,
+    );
     final localIso = _toLocalIso(_getLocalNow(offsetSeconds));
     final isDaylight =
-        astronomy['sunRise'] == null || astronomy['sunSet'] == null
-        ? (current['is_day'] as num?)?.round() == 1
-        : _isDaylight(localIso, astronomy['sunRise'], astronomy['sunSet']);
+        resolvedAstronomy['sunRise'] == null ||
+            resolvedAstronomy['sunSet'] == null
+        ? isDayValue == 1
+        : _isDaylight(
+            localIso,
+            resolvedAstronomy['sunRise'],
+            resolvedAstronomy['sunSet'],
+          );
     final referenceDate = _formatDate(_getLocalNow(offsetSeconds));
 
     final hourlyForecast = _toHourlyForecast(forecast, offsetSeconds);
@@ -603,9 +658,9 @@ class WeatherService {
       country: _getCountryName(place),
       locationLabel: _getPlaceLabel(place, _getCountryName(place)),
       savedLocation: _savedLocationFromPlace(place),
-      temperature: (current['temperature_2m'] as num?)?.round() ?? 0,
-      windSpeed: (current['wind_speed_10m'] as num?)?.round() ?? 0,
-      humidity: (current['relative_humidity_2m'] as num?)?.round() ?? 0,
+      temperature: temperature.round(),
+      windSpeed: windSpeed.round(),
+      humidity: humidity.round(),
       cloudCover: cloudCover,
       description: _getWeatherDescription(weatherCode),
       iconUrl: _getWeatherIconUrl(weatherCode, isDaylight),
@@ -614,38 +669,82 @@ class WeatherService {
         cloudCover,
         isDaylight,
         localIso,
-        astronomy['sunRise'],
-        astronomy['sunSet'],
+        resolvedAstronomy['sunRise'],
+        resolvedAstronomy['sunSet'],
       ),
       weatherCode: weatherCode,
       utcOffsetSeconds: offsetSeconds,
       isDaylight: isDaylight,
-      sunRise: astronomy['sunRise'],
-      sunSet: astronomy['sunSet'],
-      moonRise: astronomy['moonRise'],
-      moonSet: astronomy['moonSet'],
-      sunRiseLabel: _formatEventTime(astronomy['sunRise'], referenceDate),
-      sunSetLabel: _formatEventTime(astronomy['sunSet'], referenceDate),
-      moonRiseLabel: _formatEventTime(astronomy['moonRise'], referenceDate),
-      moonSetLabel: _formatEventTime(astronomy['moonSet'], referenceDate),
+      sunRise: resolvedAstronomy['sunRise'],
+      sunSet: resolvedAstronomy['sunSet'],
+      moonRise: resolvedAstronomy['moonRise'],
+      moonSet: resolvedAstronomy['moonSet'],
+      sunRiseLabel: _formatEventTime(
+        resolvedAstronomy['sunRise'],
+        referenceDate,
+      ),
+      sunSetLabel: _formatEventTime(resolvedAstronomy['sunSet'], referenceDate),
+      moonRiseLabel: _formatEventTime(
+        resolvedAstronomy['moonRise'],
+        referenceDate,
+      ),
+      moonSetLabel: _formatEventTime(
+        resolvedAstronomy['moonSet'],
+        referenceDate,
+      ),
       localDateTime: _formatCurrentDateTime(offsetSeconds),
-      updatedAtLabel: _formatApiDateTime(current['time'] as String? ?? ''),
+      updatedAtLabel: _formatApiDateTime(updatedAt),
       hourlyForecast: hourlyForecast,
       dailyForecast: _toDailyForecast(forecast, offsetSeconds, hourlyForecast),
     );
+  }
+
+  num _requiredNum(Map<String, dynamic> source, String key) {
+    final value = source[key];
+    if (value is! num || !value.isFinite) {
+      throw const WeatherInvalidResponseException();
+    }
+    return value;
+  }
+
+  Map<String, String?> _withForecastSunFallback(
+    Map<String, String?> astronomy,
+    Map<String, dynamic> forecast,
+    int offsetSeconds,
+  ) {
+    final resolved = <String, String?>{...astronomy};
+    if (resolved['sunRise'] != null && resolved['sunSet'] != null) {
+      return resolved;
+    }
+    final daily = forecast['daily'];
+    if (daily is! Map<String, dynamic>) return resolved;
+    final dates = _optionalStringList(daily['time']);
+    final sunrises = _optionalStringList(daily['sunrise']);
+    final sunsets = _optionalStringList(daily['sunset']);
+    final today = _formatDate(_getLocalNow(offsetSeconds));
+    final index = dates.indexOf(today);
+    if (index < 0) return resolved;
+    if (resolved['sunRise'] == null && index < sunrises.length) {
+      resolved['sunRise'] = sunrises[index];
+    }
+    if (resolved['sunSet'] == null && index < sunsets.length) {
+      resolved['sunSet'] = sunsets[index];
+    }
+    return resolved;
   }
 
   List<HourlyForecast> _toHourlyForecast(
     Map<String, dynamic> forecast,
     int offsetSeconds,
   ) {
-    final hourly = forecast['hourly'] as Map<String, dynamic>?;
-    if (hourly == null) return const [];
-    final times = _stringList(hourly['time']);
-    final temperatures = _numList(hourly['temperature_2m']);
-    final precipitation = _numList(hourly['precipitation_probability']);
-    final codes = _numList(hourly['weather_code']);
-    final daylight = _numList(hourly['is_day']);
+    final hourlyValue = forecast['hourly'];
+    if (hourlyValue is! Map<String, dynamic>) return const [];
+    final hourly = hourlyValue;
+    final times = _optionalStringList(hourly['time']);
+    final temperatures = _optionalNumList(hourly['temperature_2m']);
+    final precipitation = _optionalNumList(hourly['precipitation_probability']);
+    final codes = _optionalNumList(hourly['weather_code']);
+    final daylight = _optionalNumList(hourly['is_day']);
     final apparentTemperatures = _optionalNumList(
       hourly['apparent_temperature'],
     );
@@ -654,13 +753,7 @@ class WeatherService {
     final windSpeed = _optionalNumList(hourly['wind_speed_10m']);
     final windGust = _optionalNumList(hourly['wind_gusts_10m']);
     final precipitationAmount = _optionalNumList(hourly['precipitation']);
-    final length = [
-      times.length,
-      temperatures.length,
-      precipitation.length,
-      codes.length,
-      daylight.length,
-    ].reduce(min);
+    final length = times.length;
     if (length == 0) return const [];
 
     final currentTime = _getLocalNow(offsetSeconds);
@@ -674,7 +767,8 @@ class WeatherService {
     // "Prossime 24 ore" indica le prossime 24 fasce orarie complete.
     // Alle 17:41, ad esempio, mostriamo 18:00 -> 17:00 del giorno dopo.
     final firstForecastHour = currentHour.add(const Duration(hours: 1));
-    final found = times.take(length).toList().indexWhere((value) {
+    final found = times.indexWhere((value) {
+      if (value == null) return false;
       final time = DateTime.tryParse(value);
       return time != null && !time.isBefore(firstForecastHour);
     });
@@ -682,16 +776,32 @@ class WeatherService {
 
     final result = <HourlyForecast>[];
     for (var index = startIndex; index < length; index++) {
-      final time = DateTime.tryParse(times[index]);
+      final timeValue = times[index];
+      final temperature = index < temperatures.length
+          ? temperatures[index]
+          : null;
+      final probability = index < precipitation.length
+          ? precipitation[index]
+          : null;
+      final codeValue = index < codes.length ? codes[index] : null;
+      final daylightValue = index < daylight.length ? daylight[index] : null;
+      if (timeValue == null ||
+          temperature == null ||
+          probability == null ||
+          codeValue == null ||
+          daylightValue == null) {
+        continue;
+      }
+      final time = DateTime.tryParse(timeValue);
       if (time == null) continue;
-      final code = codes[index].round();
-      final isDaylight = daylight[index].round() == 1;
+      final code = codeValue.round();
+      final isDaylight = daylightValue.round() == 1;
       result.add(
         HourlyForecast(
           localDateTime: time,
           timeLabel: '${_two(time.hour)}:00',
-          temperature: temperatures[index].round(),
-          precipitationProbability: precipitation[index].round().clamp(0, 100),
+          temperature: temperature.round(),
+          precipitationProbability: probability.round().clamp(0, 100),
           description: _getWeatherDescription(code),
           iconUrl: _getWeatherIconUrl(code, isDaylight),
           apparentTemperature: _roundedAt(apparentTemperatures, index),
@@ -727,13 +837,16 @@ class WeatherService {
     int offsetSeconds,
     List<HourlyForecast> hourlyForecast,
   ) {
-    final daily = forecast['daily'] as Map<String, dynamic>?;
-    if (daily == null) return const [];
-    final dates = _stringList(daily['time']);
-    final minimums = _numList(daily['temperature_2m_min']);
-    final maximums = _numList(daily['temperature_2m_max']);
-    final precipitation = _numList(daily['precipitation_probability_max']);
-    final codes = _numList(daily['weather_code']);
+    final dailyValue = forecast['daily'];
+    if (dailyValue is! Map<String, dynamic>) return const [];
+    final daily = dailyValue;
+    final dates = _optionalStringList(daily['time']);
+    final minimums = _optionalNumList(daily['temperature_2m_min']);
+    final maximums = _optionalNumList(daily['temperature_2m_max']);
+    final precipitation = _optionalNumList(
+      daily['precipitation_probability_max'],
+    );
+    final codes = _optionalNumList(daily['weather_code']);
     final apparentMinimums = _optionalNumList(
       daily['apparent_temperature_min'],
     );
@@ -749,25 +862,30 @@ class WeatherService {
     final uvIndices = _optionalNumList(daily['uv_index_max']);
     final sunrises = _optionalStringList(daily['sunrise']);
     final sunsets = _optionalStringList(daily['sunset']);
-    final length = [
-      dates.length,
-      minimums.length,
-      maximums.length,
-      precipitation.length,
-      codes.length,
-    ].reduce(min);
+    final length = dates.length;
 
     final localNow = _getLocalNow(offsetSeconds);
     final today = DateTime(localNow.year, localNow.month, localNow.day);
     final result = <DailyForecast>[];
     for (var index = 0; index < length && result.length < 7; index++) {
-      final date = DateTime.tryParse(dates[index]);
+      final dateValue = dates[index];
+      final minimum = index < minimums.length ? minimums[index] : null;
+      final maximum = index < maximums.length ? maximums[index] : null;
+      final probability = index < precipitation.length
+          ? precipitation[index]
+          : null;
+      final codeValue = index < codes.length ? codes[index] : null;
+      if (dateValue == null ||
+          minimum == null ||
+          maximum == null ||
+          probability == null ||
+          codeValue == null) {
+        continue;
+      }
+      final date = DateTime.tryParse(dateValue);
       if (date == null || !date.isAfter(today)) continue;
-      final code = codes[index].round();
-      final precipitationProbability = precipitation[index].round().clamp(
-        0,
-        100,
-      );
+      final code = codeValue.round();
+      final precipitationProbability = probability.round().clamp(0, 100);
       final morningSummary = _hourlySummaryForRange(
         forecast,
         date,
@@ -802,8 +920,8 @@ class WeatherService {
         DailyForecast(
           dayLabel: _weekdayLabel(date.weekday),
           dateLabel: '${date.day} ${_months[date.month - 1]}',
-          minimumTemperature: minimums[index].round(),
-          maximumTemperature: maximums[index].round(),
+          minimumTemperature: minimum.round(),
+          maximumTemperature: maximum.round(),
           precipitationProbability: precipitationProbability,
           description: _getWeatherDescription(prevalentCode),
           iconUrl: _getWeatherIconUrl(prevalentCode, true),
@@ -876,18 +994,14 @@ class WeatherService {
     required DateTime localNow,
     bool excludeElapsedHours = false,
   }) {
-    final hourly = forecast['hourly'] as Map<String, dynamic>?;
-    if (hourly == null) return null;
-    final times = _stringList(hourly['time']);
-    final temperatures = _numList(hourly['temperature_2m']);
-    final probabilities = _numList(hourly['precipitation_probability']);
-    final codes = _numList(hourly['weather_code']);
-    final length = [
-      times.length,
-      temperatures.length,
-      probabilities.length,
-      codes.length,
-    ].reduce(min);
+    final hourlyValue = forecast['hourly'];
+    if (hourlyValue is! Map<String, dynamic>) return null;
+    final hourly = hourlyValue;
+    final times = _optionalStringList(hourly['time']);
+    final temperatures = _optionalNumList(hourly['temperature_2m']);
+    final probabilities = _optionalNumList(hourly['precipitation_probability']);
+    final codes = _optionalNumList(hourly['weather_code']);
+    final length = times.length;
     final firstFutureHour = DateTime(
       localNow.year,
       localNow.month,
@@ -898,7 +1012,21 @@ class WeatherService {
         <({int code, int probability, int temperature, DateTime time})>[];
 
     for (var index = 0; index < length; index++) {
-      final time = DateTime.tryParse(times[index]);
+      final timeValue = times[index];
+      final temperature = index < temperatures.length
+          ? temperatures[index]
+          : null;
+      final probability = index < probabilities.length
+          ? probabilities[index]
+          : null;
+      final code = index < codes.length ? codes[index] : null;
+      if (timeValue == null ||
+          temperature == null ||
+          probability == null ||
+          code == null) {
+        continue;
+      }
+      final time = DateTime.tryParse(timeValue);
       if (time == null ||
           !_isSameDate(time, date) ||
           time.hour < startHour ||
@@ -909,9 +1037,9 @@ class WeatherService {
         continue;
       }
       candidates.add((
-        code: codes[index].round(),
-        probability: probabilities[index].round().clamp(0, 100),
-        temperature: temperatures[index].round(),
+        code: code.round(),
+        probability: probability.round().clamp(0, 100),
+        temperature: temperature.round(),
         time: time,
       ));
     }
@@ -1019,12 +1147,6 @@ class WeatherService {
       first.month == second.month &&
       first.day == second.day;
 
-  List<String> _stringList(Object? value) =>
-      (value as List<dynamic>? ?? const []).whereType<String>().toList();
-
-  List<num> _numList(Object? value) =>
-      (value as List<dynamic>? ?? const []).whereType<num>().toList();
-
   List<num?> _optionalNumList(Object? value) =>
       (value as List<dynamic>? ?? const [])
           .map((item) => item is num ? item : null)
@@ -1099,7 +1221,8 @@ class WeatherService {
     return parts.join(', ');
   }
 
-  String? _getEventTime(Map<String, dynamic> response, String key) {
+  String? _getEventTime(Map<String, dynamic>? response, String key) {
+    if (response == null) return null;
     final properties = response['properties'] as Map<String, dynamic>?;
     final value = properties?[key];
     if (value is Map<String, dynamic>) return value['time'] as String?;
