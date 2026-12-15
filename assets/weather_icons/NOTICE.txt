@@ -1,5 +1,4 @@
 WeatherApp original weather icon set
 Created specifically for WeatherApp on 2026-07-28 using OpenAI image generation.
-Concept, production source sheets and final exports are preserved in
-play_store/assets/weather-icons-source and assets/weather_icons.
+Final exports are included in assets/weather_icons/day and assets/weather_icons/night.
 Copyright 2026 Nicola Zingaro. All rights reserved.

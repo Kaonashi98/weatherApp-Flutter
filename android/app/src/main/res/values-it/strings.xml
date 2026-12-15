@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_widget_description">Meteo salvato dell’ultima località consultata</string>
+    <string name="widget_temperature_unavailable">—</string>
+    <string name="widget_open_app_to_update">Apri WeatherApp per aggiornare</string>
+    <string name="widget_precipitation_unavailable" formatted="false">Precipitazioni —%</string>
+    <string name="widget_precipitation_probability">Precipitazioni %1$d%%</string>
+    <string name="widget_updated">Aggiornato %1$s</string>
+</resources>

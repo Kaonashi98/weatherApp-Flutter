@@ -43,13 +43,42 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
-# Google Play signing secrets
-/android/key.properties
-/android/keystore/*.jks
-/android/keystore/*.keystore
 
-# Generated Play Store artifacts
-/play_store/release/*.aab
-# Local private backups and publication working files
+# Configurazioni e credenziali locali
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+key.properties
+local.properties
+/android/keystore/
+google-services.json
+service-account*.json
+service_account*.json
+*.credentials.json
+/.tool-appdata/
+/.codex/
+/.vscode/
 /important_files/
-/play_store/assets/screenshots/_raw*.png
+
+# Build, archivi e verifiche locali
+*.aab
+*.apk
+*.apks
+*.zip
+*.7z
+*.hprof
+/VERIFICA-*.md
+
+# Materiale editoriale e bozze grafiche. Conserva solo le risorse pubbliche usate.
+/play_store/*
+!/play_store/privacy-policy.html
+/assets/branding/*
+!/assets/branding/v3/
+/assets/branding/v3/*
+!/assets/branding/v3/weatherapp-icon-master.png

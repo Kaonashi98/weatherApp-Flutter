@@ -63,14 +63,19 @@ class RecentCitiesStore implements RecentCitiesRepository {
 
   Future<List<SavedLocation>> _loadUnlocked() async {
     final stored = await _preferences.getStringList(_storageKey) ?? [];
-    final locations = _normalizeLocations(
+    final locations = normalizeLocations(
       stored.map(SavedLocation.fromStorage),
     ).take(maxRecentCities).toList(growable: false);
     final serialized = locations
         .map((location) => location.toStorage())
         .toList();
     if (!_sameItems(stored, serialized)) {
-      await _preferences.setStringList(_storageKey, serialized);
+      try {
+        await _preferences.setStringList(_storageKey, serialized);
+      } catch (_) {
+        // La migrazione è accessoria alla lettura: conserva le voci valide
+        // anche quando la memoria è temporaneamente non scrivibile.
+      }
     }
     return locations;
   }
@@ -87,7 +92,7 @@ class RecentCitiesStore implements RecentCitiesRepository {
   Future<List<SavedLocation>> _replaceAllUnlocked(
     List<SavedLocation> cities,
   ) async {
-    final updated = _normalizeLocations(
+    final updated = normalizeLocations(
       cities,
     ).take(maxRecentCities).toList(growable: false);
     await _preferences.setStringList(
@@ -100,8 +105,13 @@ class RecentCitiesStore implements RecentCitiesRepository {
   @override
   Future<void> clear() => _serialize(() => _preferences.remove(_storageKey));
 
-  List<SavedLocation> _normalizeLocations(Iterable<SavedLocation> locations) {
+  /// Mantiene la voce più recente anche quando la traduzione rende uguali
+  /// etichette provenienti dalla ricerca manuale e dalla posizione.
+  static List<SavedLocation> normalizeLocations(
+    Iterable<SavedLocation> locations,
+  ) {
     final seen = <String>{};
+    final seenLabels = <String>{};
     final result = <SavedLocation>[];
     for (var location in locations) {
       if (location.label.trim().isEmpty) continue;
@@ -110,13 +120,16 @@ class RecentCitiesStore implements RecentCitiesRepository {
           location.longitude == null) {
         location = SavedLocation.legacy(_compactLocationLabel(location.label));
       }
-      if (!seen.add(location.stableKey)) continue;
+      final normalizedLabel = location.label.trim().toLowerCase();
+      if (!seen.add(location.stableKey) || !seenLabels.add(normalizedLabel)) {
+        continue;
+      }
       result.add(location);
     }
     return result;
   }
 
-  String _compactLocationLabel(String value) {
+  static String _compactLocationLabel(String value) {
     final parts = value
         .split(',')
         .map((part) => part.trim())

@@ -1,62 +1,66 @@
-# WeatherApp Flutter
+<p align="center">
+  <img src="assets/images/weatherapp-logo-cropped.png" alt="WeatherApp" width="320">
+</p>
 
-Applicazione meteo Android realizzata in Flutter. Consente di cercare una località, visualizzare le condizioni meteorologiche attuali e mostrare informazioni astronomiche locali con una UI responsive e animazioni coerenti con le condizioni meteo.
+# WeatherApp per Android
 
-## Funzionalità
+[Google Play](https://play.google.com/store/apps/details?id=com.kaonashi98.weatherapp) · [Informativa sulla privacy](https://weather-app-blond-six-70.vercel.app/privacy.html) · [Versione 1.6.1](https://github.com/Kaonashi98/weatherApp-Flutter/tree/v1.6.1)
 
-- Ricerca manuale con suggerimenti di località privi di duplicati tecnici.
-- Località omonime distinte nei risultati di ricerca e mostrate in forma compatta come città, regione e Paese dopo la selezione.
-- Selezione rapida delle città più comuni.
-- Cronologia delle città cercate salvata soltanto sul dispositivo, senza doppioni, con accesso rapido e comando di cancellazione.
-- Città preferite salvate soltanto sul dispositivo e richiamabili dalla ricerca.
-- Temperatura, umidità, vento, ora locale e dati di sole e luna.
-- Previsioni orarie per le prossime 24 ore con temperatura e probabilità di pioggia.
-- Previsioni giornaliere per 7 giorni con minime, massime, condizioni e probabilità di pioggia.
-- Temi e animazioni per sereno, nuvoloso, pioggia, neve, nebbia, temporale, alba e tramonto.
-- Gestione esplicita di assenza di rete, servizio non disponibile e località non trovata.
-- Prevenzione delle risposte di rete obsolete: una ricerca precedente non può sovrascrivere quella più recente.
-- Layout adattivo per telefono, tablet e desktop.
-- Italiano e inglese con selezione automatica dalla lingua del dispositivo.
-- Impostazioni della lingua con scelta Sistema, Italiano o English salvata sul dispositivo.
+Ho sviluppato WeatherApp in Flutter per consultare le previsioni di una città nel suo fuso orario. Se a Roma sono le 22 e cerchi Tokyo, il riepilogo della giornata, le fasce orarie e le date dei grafici seguono l’ora di Tokyo.
 
-## Architettura
+## Cosa puoi fare
 
-```text
-lib/
-  main.dart                    Avvio e tema Material
-  models/weather_models.dart   Modelli immutabili della UI
-  services/recent_cities_store.dart Memoria locale delle città recenti
-  services/favorite_cities_store.dart Memoria locale delle città preferite
-  services/app_language_store.dart Preferenza locale della lingua
-  services/weather_service.dart Integrazione API e trasformazione dati
-  screens/weather_screen.dart  Stato e interazioni della schermata
-  widgets/weather_scene.dart   Sfondo e animazioni meteo
-```
+- **Organizza le località.** Cerca una città, scegli quella da aprire all’avvio e scorri tra i preferiti. Puoi anche confrontarli in un’unica schermata.
+- **Pianifica la giornata.** Confronta mattina, pomeriggio e sera. Per le precipitazioni puoi vedere la probabilità e le quantità previste nelle prossime 24 ore.
+- **Esplora le previsioni.** Scorri sui grafici per leggere i valori orari fino a 72 ore e apri il dettaglio dei prossimi 7 giorni.
+- **Consulta i dati locali.** Quando disponibili, trovi qualità dell’aria, pollini, indice UV, orari di alba e tramonto ed eventi lunari.
+- **Ritrova le previsioni offline.** Le previsioni salvate restano consultabili per 24 ore dal download. L’orario dell’ultimo aggiornamento ti permette di riconoscere i dati già scaricati.
 
-L'app usa Open-Meteo per geocoding e condizioni correnti, e MET Norway Sunrise API per gli eventi di sole e luna. Le icone meteo sono una famiglia grafica originale creata appositamente per WeatherApp e inclusa negli asset locali, quindi non richiedono servizi esterni durante l'uso. Se i dati astronomici non sono temporaneamente disponibili, le condizioni meteo principali vengono comunque mostrate.
+L’app supporta italiano e inglese, unità metriche e imperiali. Gli sfondi animati cambiano con il meteo e l’ora locale.
 
-## Avvio locale
+## Novità della 1.6.1
 
-```powershell
+Su schermi stretti o con caratteri ingranditi, i comandi della località passano alla riga successiva quando lo spazio è insufficiente. I titoli delle schede mantengono le parole intere. I test di regressione coprono entrambe le lingue con diverse larghezze e dimensioni del testo.
+
+## Avvio in locale
+
+Servono Flutter 3.44 o successivo con Dart 3.12.2 o successivo della serie 3, Android SDK 36, JDK 17 e un dispositivo o emulatore Android 7.0 (API 24) o successivo.
+
+```sh
+git clone https://github.com/Kaonashi98/weatherApp-Flutter.git
+cd weatherApp-Flutter
 flutter pub get
 flutter run
 ```
 
-## Test
+La build di debug usa il suffisso `.debug` e può convivere con l’app installata da Google Play. Per avviarla non servono chiavi di firma personali.
 
-```powershell
+## Verifiche
+
+```sh
 flutter analyze
 flutter test
+flutter build apk --debug
 ```
 
-I test coprono i casi di connessione assente, località non trovata, indisponibilità del servizio, deduplicazione delle località, cronologia locale, preferiti, lingua automatica e manuale, previsioni orarie e giornaliere e interazioni principali della schermata iniziale.
+I test Flutter verificano anche la gestione dei cambi di data e dell’ora legale, le risposte di rete fuori ordine, la validità della cache e la resa delle schermate con testo ingrandito.
 
-`test/responsive_layout_test.dart` ripete la schermata iniziale su sei formati di schermo con i caratteri di sistema da 1x a 2x e fallisce se compare un overflow, se la ricerca finisce fuori dalla piega o se le città non sono raggiungibili: è il test che protegge le soglie dell'intestazione in `weather_screen.dart`, da ritarare se ne cambiano testi o stili. `test/lifecycle_test.dart` verifica che l'orologio interno si fermi con l'app in background e che la schermata non chiuda un servizio meteo ricevuto dall'esterno.
+## Struttura del progetto
 
-## Note per la release
+| Percorso | Responsabilità |
+| --- | --- |
+| [lib/screens](lib/screens) | Ricerca, dettaglio meteo e navigazione |
+| [lib/widgets](lib/widgets) | Grafici, riepilogo della giornata, animazioni e componenti adattivi |
+| [lib/services](lib/services) | Chiamate HTTP, cache, preferenze e comunicazione con Android |
+| [lib/models](lib/models) | Modelli dei dati meteorologici |
+| [lib/l10n](lib/l10n) | Testi in italiano e inglese |
+| [android/app/src/main/kotlin](android/app/src/main/kotlin) | Posizione su richiesta e widget nativo per la schermata Home |
+| [test](test) e [android/app/src/test](android/app/src/test) | Test Flutter e test nativi Android |
 
-I materiali di lavoro per Google Play sono in `play_store/`. L'accesso a privacy, fonti e licenze è disponibile sotto l'elenco delle città, senza alterare l'interfaccia originale ripristinata.
+## Dati e privacy
 
-L'application ID definitivo è `com.kaonashi98.weatherapp`. La chiave privata di caricamento e il file `android/key.properties` sono configurati e ignorati da Git. La privacy policy bilingue aggiornata in `play_store/privacy-policy.html` è pubblicata all'indirizzo `https://weather-app-blond-six-70.vercel.app/privacy.html` e dichiara Recenti, Preferiti, lingua locale e assenza di sincronizzazione tra dispositivi.
+La ricerca manuale funziona senza permessi di localizzazione. Se scegli di usare la posizione attuale, Android fornisce la posizione approssimativa. Il widget mostra l’ultima località consultata. Se attivi l’aggiornamento automatico, il widget invia periodicamente a Open-Meteo le coordinate salvate anche ad app chiusa, senza rilevare nuovamente la posizione.
 
-Per ogni nuova release su Google Play occorre aumentare il numero di build nel `pubspec.yaml` e generare un nuovo App Bundle firmato. I file di firma privati restano esclusi da Git.
+Le ricerche delle città e le coordinate necessarie alle previsioni sono inviate a [Open-Meteo](https://open-meteo.com/). I dati ambientali provengono anche da [Copernicus CAMS](https://atmosphere.copernicus.eu/) tramite Open-Meteo. Per i nomi geografici l’app usa anche [GeoNames](https://www.geonames.org/) e [Unicode CLDR](https://cldr.unicode.org/).
+
+Le previsioni sono stime e possono cambiare. Per allerte ed emergenze consulta le autorità competenti.

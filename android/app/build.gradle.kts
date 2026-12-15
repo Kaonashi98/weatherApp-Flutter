@@ -8,7 +8,8 @@ plugins {
 
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
-val hasReleaseSigning = keystorePropertiesFile.exists()
+val hasReleaseSigning = providers.gradleProperty("weatherappSkipReleaseSigning").orNull != "true" &&
+    keystorePropertiesFile.exists()
 
 if (hasReleaseSigning) {
     keystorePropertiesFile.inputStream().use(keystoreProperties::load)
@@ -36,6 +37,14 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    // Il widget segue la lingua scelta nell'app anche quando è diversa da
+    // quella di sistema: entrambe le traduzioni devono restare nel bundle.
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 
     signingConfigs {
@@ -87,4 +96,8 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
 }

@@ -68,7 +68,11 @@ class FavoriteCitiesStore implements FavoriteCitiesRepository {
         .map((location) => location.toStorage())
         .toList();
     if (!_sameItems(stored, serialized)) {
-      await _preferences.setStringList(_storageKey, serialized);
+      try {
+        await _preferences.setStringList(_storageKey, serialized);
+      } catch (_) {
+        // Un errore di migrazione non rende illeggibili i preferiti salvati.
+      }
     }
     return locations;
   }

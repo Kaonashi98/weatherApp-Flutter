@@ -60,6 +60,42 @@ void main() {
     },
   );
 
+  test(
+    'elimina località con la stessa etichetta ma identità diverse',
+    () async {
+      final store = RecentCitiesStore(preferences: _MemoryPreferences());
+
+      await store.remember(
+        const SavedLocation(
+          sourceId: 3169070,
+          name: 'Roma',
+          country: 'Italia',
+          countryCode: 'IT',
+          admin1: 'Lazio',
+          latitude: 41.8919,
+          longitude: 12.5113,
+          label: 'Roma, Lazio, Italia',
+        ),
+      );
+      await store.remember(
+        const SavedLocation(
+          name: 'Roma',
+          country: 'Italia',
+          countryCode: 'IT',
+          admin1: 'Lazio',
+          latitude: 41.9001,
+          longitude: 12.5001,
+          label: 'Roma, Lazio, Italia',
+        ),
+      );
+
+      final locations = await store.load();
+      expect(locations, hasLength(1));
+      expect(locations.single.sourceId, isNull);
+      expect(locations.single.latitude, 41.9001);
+    },
+  );
+
   test('conserva al massimo cinque città dalla più recente', () async {
     final store = RecentCitiesStore(preferences: _MemoryPreferences());
 

@@ -1,6 +1,0 @@
-WeatherApp 1.1 introduce le previsioni essenziali.
-
-- Previsioni orarie per le prossime 24 ore con temperatura e probabilità di pioggia.
-- Previsioni giornaliere per 7 giorni con temperature minime e massime.
-- Città preferite salvate soltanto sul dispositivo.
-- Interfaccia aggiornata per consultare rapidamente presente e tendenza meteo.

@@ -1,7 +1,7 @@
 name: weather_app_flutter
 description: "WeatherApp mobile: app meteo Flutter per Android."
 publish_to: 'none'
-version: 1.2.0+6
+version: 1.6.1+24
 
 environment:
   sdk: ^3.12.2
@@ -12,6 +12,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   shared_preferences: ^2.5.5
+  timezone: ^0.11.2
   url_launcher: ^6.3.2
 
 dev_dependencies:
@@ -22,6 +23,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/weatherapp-logo-cropped.png
+    - assets/branding/v3/weatherapp-icon-master.png
     - assets/condizioni_atmosferiche/
     - assets/weather_icons/day/
     - assets/weather_icons/night/

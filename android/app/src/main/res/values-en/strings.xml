@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_widget_description">Saved weather for the last viewed location</string>
+    <string name="widget_temperature_unavailable">—</string>
+    <string name="widget_open_app_to_update">Open WeatherApp to update</string>
+    <string name="widget_precipitation_unavailable" formatted="false">Precipitation —%</string>
+    <string name="widget_precipitation_probability">Precipitation %1$d%%</string>
+    <string name="widget_updated">Updated %1$s</string>
+</resources>

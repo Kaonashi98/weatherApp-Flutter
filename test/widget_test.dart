@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ui' show Offset, Size;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 
 import 'package:flutter/material.dart'
     show
@@ -18,15 +19,149 @@ import 'package:weather_app_flutter/services/app_language_store.dart';
 import 'package:weather_app_flutter/services/recent_cities_store.dart';
 import 'package:weather_app_flutter/services/weather_service.dart';
 
+import 'italian_phone.dart';
+
 void main() {
+  useItalianPhone();
+  for (final mode in [
+    AppLanguageMode.english,
+    AppLanguageMode.italian,
+    AppLanguageMode.system,
+  ]) {
+    testWidgets('primo frame con preferenza salvata $mode', (tester) async {
+      tester.platformDispatcher.localesTestValue = [
+        Locale(mode == AppLanguageMode.english ? 'it' : 'fr'),
+        const Locale('it'),
+      ];
+      final app = await WeatherApp.forStartup(
+        _MemoryAppLanguageRepository(mode),
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+      );
+      await tester.pumpWidget(app);
+      final italian = mode == AppLanguageMode.italian;
+      expect(find.text(italian ? 'Cerca' : 'Search'), findsOneWidget);
+      await tester.pump();
+      expect(find.text(italian ? 'Cerca' : 'Search'), findsOneWidget);
+      if (mode != AppLanguageMode.system) {
+        await tester.tap(find.byKey(const ValueKey('settings-button')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(italian ? 'Sistema' : 'System'));
+        await tester.pumpAndSettle();
+        expect(find.text(italian ? 'Search' : 'Cerca'), findsOneWidget);
+      }
+    });
+  }
+  testWidgets('una ricerca senza rete conserva la città per riprovare', (
+    tester,
+  ) async {
+    final service = _OfflineSearchWeatherService();
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      WeatherApp(
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+        weatherService: service,
+      ),
+    );
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'Bisceglie');
+    await tester.tap(find.text('Cerca'));
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, 'Bisceglie');
+    expect(
+      find.text(
+        'Nessuna connessione. Collega il dispositivo a Internet per consultare il meteo.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cerca'));
+    await tester.pump();
+    expect(service.requests, 2);
+  });
+
+  testWidgets('Cerca accetta una località di tre lettere', (tester) async {
+    final service = _ShortSearchWeatherService();
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      WeatherApp(
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+        weatherService: service,
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'Rho');
+    await tester.tap(find.text('Cerca'));
+    await tester.pump();
+    expect(service.requestedCity, 'Rho');
+  });
+
+  testWidgets('un errore dei suggerimenti conserva testo e focus', (
+    tester,
+  ) async {
+    final service = _OfflineSuggestionsWeatherService();
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      WeatherApp(
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+        weatherService: service,
+      ),
+    );
+    final field = find.byType(TextField);
+    await tester.enterText(field, 'Bisceglie');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, 'Bisceglie');
+    expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
+    await tester.enterText(field, 'Bisceglie, Italia');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'Bisceglie, Italia',
+    );
+  });
+
+  testWidgets('i suggerimenti in orizzontale conservano focus e digitazione', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(915, 412);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    final service = _SuggestionWeatherService();
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      WeatherApp(
+        recentCitiesRepository: _MemoryRecentCitiesRepository(),
+        weatherService: service,
+      ),
+    );
+    final field = find.byType(TextField);
+    await tester.showKeyboard(field);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 150);
+    await tester.pumpAndSettle();
+    final editingState = tester.state<EditableTextState>(
+      find.byType(EditableText),
+    );
+    await tester.enterText(field, 'Bi');
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('suggestions-list')), findsOneWidget);
+    expect(tester.widget<TextField>(field).focusNode?.hasFocus, isTrue);
+    expect(
+      tester.state<EditableTextState>(find.byType(EditableText)),
+      same(editingState),
+    );
+    tester.testTextInput.enterText('Bisceglie');
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(tester.widget<TextField>(field).controller?.text, 'Bisceglie');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('segue la lingua inglese del telefono con fallback globale', (
     tester,
   ) async {
-    tester.binding.platformDispatcher.localeTestValue = const Locale(
-      'zh',
-      'CN',
-    );
-    addTearDown(tester.binding.platformDispatcher.clearLocaleTestValue);
+    tester.binding.platformDispatcher.localesTestValue = const [
+      Locale('zh', 'CN'),
+    ];
     await tester.pumpWidget(
       WeatherApp(
         initialLanguageMode: AppLanguageMode.system,
@@ -38,8 +173,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Check the current weather in your city'), findsOneWidget);
-    expect(find.text('Search'), findsWidgets);
+    expect(find.text('Weather and forecasts for your city'), findsOneWidget);
+    expect(find.text('Search'), findsOneWidget);
   });
 
   testWidgets('cambia lingua dalle impostazioni e salva la scelta', (
@@ -67,7 +202,7 @@ void main() {
     await tester.tap(find.text('English'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Check the current weather in your city'), findsOneWidget);
+    expect(find.text('Weather and forecasts for your city'), findsOneWidget);
     expect(languageRepository.mode, AppLanguageMode.english);
   });
 
@@ -123,6 +258,82 @@ void main() {
     expect(recent.cities.single.sourceId, 1);
   });
 
+  testWidgets('normalizza Seul senza duplicarla nelle località salvate', (
+    tester,
+  ) async {
+    final recent = _MemoryRecentCitiesRepository()
+      ..cities = const [
+        SavedLocation(
+          sourceId: 1835848,
+          name: 'Seul',
+          country: 'Corea del Sud',
+          admin1: 'Seul',
+          countryCode: 'KR',
+          timezoneId: 'Asia/Seoul',
+          latitude: 37.566,
+          longitude: 126.9784,
+          label: 'Seul, Seul, Corea del Sud',
+          languageCode: 'it',
+        ),
+      ];
+    final service = _SeoulLocalizationWeatherService();
+    addTearDown(service.dispose);
+
+    await tester.pumpWidget(
+      WeatherApp(
+        initialLanguageMode: AppLanguageMode.italian,
+        appLanguageRepository: _MemoryAppLanguageRepository(
+          AppLanguageMode.italian,
+        ),
+        recentCitiesRepository: recent,
+        weatherService: service,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Seul, Corea del Sud'), findsOneWidget);
+    expect(service.localizationCount, 0);
+    expect(recent.cities.single.timezoneId, 'Asia/Seoul');
+  });
+
+  testWidgets('ripara la nazione mancante nelle località già salvate', (
+    tester,
+  ) async {
+    final recent = _MemoryRecentCitiesRepository()
+      ..cities = const [
+        SavedLocation(
+          sourceId: 3421320,
+          name: 'Nuuk',
+          country: 'Kujalleq',
+          admin1: 'Kujalleq',
+          countryCode: 'GL',
+          timezoneId: 'America/Nuuk',
+          latitude: 60.24017,
+          longitude: -44.15815,
+          label: 'Nuuk, Kujalleq',
+          languageCode: 'it',
+        ),
+      ];
+    final service = WeatherService();
+    addTearDown(service.dispose);
+
+    await tester.pumpWidget(
+      WeatherApp(
+        initialLanguageMode: AppLanguageMode.italian,
+        appLanguageRepository: _MemoryAppLanguageRepository(
+          AppLanguageMode.italian,
+        ),
+        recentCitiesRepository: recent,
+        weatherService: service,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Nuuk, Kujalleq, Groenlandia'), findsOneWidget);
+    expect(recent.cities.single.country, 'Groenlandia');
+    expect(recent.cities.single.label, 'Nuuk, Kujalleq, Groenlandia');
+  });
+
   testWidgets('ignora una localizzazione lenta della lingua precedente', (
     tester,
   ) async {
@@ -159,7 +370,7 @@ void main() {
     );
 
     expect(
-      find.text('Controlla il meteo attuale della tua citt\u00e0'),
+      find.text('Meteo e previsioni per la tua citt\u00e0'),
       findsOneWidget,
     );
     expect(find.text('Cerca'), findsOneWidget);
@@ -223,10 +434,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pump();
 
-    expect(
-      find.text('Controlla il meteo attuale della tua citt\u00e0'),
-      findsNothing,
-    );
+    expect(find.text('Meteo e previsioni per la tua citt\u00e0'), findsNothing);
     expect(find.text('Bisceglie'), findsNWidgets(2));
     expect(find.text('Puglia, Italia'), findsWidgets);
     final suggestionName = find.text('Trani');
@@ -378,7 +586,7 @@ void main() {
     tester.view.viewInsets = FakeViewPadding.zero;
     await tester.pump();
     expect(
-      find.text('Controlla il meteo attuale della tua citt\u00e0'),
+      find.text('Meteo e previsioni per la tua citt\u00e0'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -421,14 +629,12 @@ void main() {
 
     expect(find.text('Inserisci il nome di una citt\u00e0.'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'Rom');
+    await tester.enterText(find.byType(TextField), 'R');
     await tester.tap(find.text('Cerca'));
     await tester.pump();
 
     expect(
-      find.text(
-        'Scrivi almeno 4 lettere, cos\u00ec evitiamo risultati casuali.',
-      ),
+      find.text('Scrivi almeno 2 lettere del nome della città.'),
       findsOneWidget,
     );
   });
@@ -452,6 +658,7 @@ void main() {
     expect(find.text('Fonti e licenze'), findsOneWidget);
     expect(find.text('Informativa privacy'), findsOneWidget);
     expect(find.text('Open-Meteo'), findsOneWidget);
+    expect(find.text('Unicode CLDR'), findsOneWidget);
   });
 
   testWidgets('mostra e cancella le città recenti salvate sul dispositivo', (
@@ -474,7 +681,32 @@ void main() {
 
     expect(find.text('RECENTI', skipOffstage: false), findsOneWidget);
     expect(find.byKey(const ValueKey('recent-cities-strip')), findsOneWidget);
+    final recentLabelBottom = tester
+        .getBottomLeft(find.text('RECENTI', skipOffstage: false))
+        .dy;
+    final recentStripTop = tester
+        .getTopLeft(find.byKey(const ValueKey('recent-cities-strip')))
+        .dy;
+    expect(recentStripTop - recentLabelBottom, lessThanOrEqualTo(12));
     expect(find.text('CITTÀ SUGGERITE', skipOffstage: false), findsOneWidget);
+    final recentChip = find.byKey(const ValueKey('recent-city-geonames:1'));
+    expect(
+      tester.getSize(recentChip).width,
+      tester.getSize(find.byKey(const ValueKey('suggested-city-Roma'))).width,
+    );
+    final fullRecentLabel = tester.widget<Text>(
+      find.descendant(of: recentChip, matching: find.byType(Text)),
+    );
+    expect(fullRecentLabel.data, isNot(contains('…')));
+    expect(
+      tester
+          .renderObject<RenderParagraph>(
+            find.descendant(of: recentChip, matching: find.byType(Text)),
+          )
+          .didExceedMaxLines,
+      isFalse,
+    );
+    expect(fullRecentLabel.style?.fontSize, greaterThanOrEqualTo(11));
     expect(find.text('Roma', skipOffstage: false), findsOneWidget);
     expect(tester.getBottomLeft(find.text('Roma')).dy, lessThan(915));
     final suggestedCitiesScroll = find.byKey(
@@ -542,6 +774,7 @@ class _MemoryRecentCitiesRepository implements RecentCitiesRepository {
       name: legacy.name,
       country: legacy.country,
       admin1: legacy.admin1,
+      timezoneId: 'Europe/Rome',
       latitude: 0,
       longitude: 0,
       label: label,
@@ -620,6 +853,36 @@ class _SuggestionWeatherService extends WeatherService {
       longitude: 16.87,
       label: 'Bari, BA, Puglia, Italia',
     ),
+    CitySuggestion(
+      id: '40.46,17.25',
+      name: 'Taranto',
+      country: 'Italia',
+      admin1: 'Puglia',
+      countryCode: 'IT',
+      latitude: 40.46,
+      longitude: 17.25,
+      label: 'Taranto, Puglia, Italia',
+    ),
+    CitySuggestion(
+      id: '40.63,17.94',
+      name: 'Brindisi',
+      country: 'Italia',
+      admin1: 'Puglia',
+      countryCode: 'IT',
+      latitude: 40.63,
+      longitude: 17.94,
+      label: 'Brindisi, Puglia, Italia',
+    ),
+    CitySuggestion(
+      id: '41.46,15.54',
+      name: 'Foggia',
+      country: 'Italia',
+      admin1: 'Puglia',
+      countryCode: 'IT',
+      latitude: 41.46,
+      longitude: 15.54,
+      label: 'Foggia, Puglia, Italia',
+    ),
   ];
 }
 
@@ -640,6 +903,7 @@ class _LocalizedSavedLocationsWeatherService extends WeatherService {
       country: english ? 'Italy' : 'Italia',
       admin1: english ? 'Lombardy' : 'Lombardia',
       countryCode: 'IT',
+      timezoneId: 'Europe/Rome',
       latitude: 45.4642,
       longitude: 9.19,
       label: english ? 'Milan, Lombardy, Italy' : 'Milano, Lombardia, Italia',
@@ -667,11 +931,33 @@ class _RacingLocalizedWeatherService
         country: 'Italia',
         admin1: 'Lombardia',
         countryCode: 'IT',
+        timezoneId: 'Europe/Rome',
         latitude: 45.4642,
         longitude: 9.19,
         label: 'Milano, Lombardia, Italia',
         languageCode: 'it',
       ),
+    );
+  }
+}
+
+class _SeoulLocalizationWeatherService extends WeatherService {
+  int localizationCount = 0;
+
+  @override
+  Future<SavedLocation> localizeSavedLocation(SavedLocation location) async {
+    localizationCount++;
+    return const SavedLocation(
+      sourceId: 1835848,
+      name: 'Seul',
+      country: 'Corea del Sud',
+      admin1: 'Seul',
+      countryCode: 'KR',
+      timezoneId: 'Asia/Seoul',
+      latitude: 37.566,
+      longitude: 126.9784,
+      label: 'Seul, Corea del Sud',
+      languageCode: 'it',
     );
   }
 }
@@ -692,4 +978,32 @@ class _DelayedSearchWeatherService extends WeatherService {
 
   @override
   Future<WeatherViewModel> getWeather(String city) => _weather.future;
+}
+
+class _ShortSearchWeatherService extends _DelayedSearchWeatherService {
+  String? requestedCity;
+
+  @override
+  Future<WeatherViewModel> getWeather(String city) {
+    requestedCity = city;
+    return super.getWeather(city);
+  }
+}
+
+class _OfflineSuggestionsWeatherService extends WeatherService {
+  @override
+  Future<List<CitySuggestion>> searchCities(String query) async {
+    throw const WeatherConnectionException();
+  }
+}
+
+class _OfflineSearchWeatherService extends WeatherService {
+  int requests = 0;
+  @override
+  Future<List<CitySuggestion>> searchCities(String query) async => const [];
+  @override
+  Future<WeatherViewModel> getWeather(String city) async {
+    requests++;
+    throw const WeatherConnectionException();
+  }
 }

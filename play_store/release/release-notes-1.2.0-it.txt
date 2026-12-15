@@ -1,8 +1,0 @@
-WeatherApp 1.2 diventa internazionale.
-
-- Lingua automatica in base alle impostazioni del telefono.
-- Interfaccia completa in italiano e inglese.
-- Nuove Impostazioni per scegliere Sistema, Italiano o English.
-- Ricerca delle località e descrizioni meteo localizzate.
-- Recenti e preferiti cambiano lingua senza perdere la località salvata.
-- Tutte le migliorie a previsioni, preferiti, grafica e stabilità incluse in questa versione.
